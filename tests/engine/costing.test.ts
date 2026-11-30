@@ -247,8 +247,18 @@ describe('recipePortionCost and jobFoodCost', () => {
     expect(result.missing.map((m) => m.reason)).toContain('no_portions');
   });
 
-  it('is zero for a job with no dishes, which is a real answer', () => {
-    expect(jobFoodCost(makeJob({}), [scone], [flour, butter]).total).toBe(0);
+  /*
+   * REVERSED, Nov 2026. This used to assert €0: "a job with no dishes costs
+   * nothing, which is a real answer". On Money it was not: a priced job with no
+   * menu yet showed Food cost €0.00 and a margin equal to its whole price — a
+   * job that looked free to cook. No menu means the cost is NOT KNOWN, the same
+   * as an unpriced ingredient (Rule 8). The zero-requirement case that IS a real
+   * answer (`none_needed` on shopping) is untouched.
+   */
+  it('is NOT KNOWN — never €0 — for a job with no dishes on the menu', () => {
+    const result = jobFoodCost(makeJob({}), [scone], [flour, butter]);
+    expect(result.total).toBeNull();
+    expect(result.missing).toEqual([{ reason: 'no_menu', detail: 'no dishes on the menu yet' }]);
   });
 });
 

@@ -86,8 +86,10 @@ export function needsYou(
       key: 'uncosted',
       tone: 'money',
       title: `${uncosted} ${plural(uncosted, 'job', 'jobs')} can’t be costed yet`,
-      why: 'Something on the menu has no ingredient price or no quantity, so food cost and margin are not known.',
-      action: { label: 'Open ingredients', to: '/library/ingredients' },
+      why: 'There is no menu yet, or something on it has no ingredient price or quantity — so food cost and margin are not known.',
+      // To Money, where each job lists its own reasons and where to fix each —
+      // "no menu" is fixed on the job, an unpriced ingredient in Library.
+      action: { label: 'See why', to: '/money' },
     });
   }
 

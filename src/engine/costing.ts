@@ -38,6 +38,7 @@ export type MissingReason =
   | 'no_portions_per_batch'
   | 'no_components'
   | 'no_portions'
+  | 'no_menu'
   | 'cycle'
   | 'no_rate'
   | 'no_guest_count'
@@ -273,6 +274,14 @@ export function jobFoodCost(
 
   const missing: MissingInput[] = [];
   let fractional = 0;
+
+  // NO MENU IS NOT A FREE JOB. With no dishes there is nothing to cost, and
+  // "nothing" summed is €0 — which on Money read as a job that costs nothing to
+  // cook, its margin the whole price. The cost is not known until the menu is
+  // (Rule 8), exactly like a dish whose ingredient has no price.
+  if (job.dishes.length === 0) {
+    return { total: null, missing: [{ reason: 'no_menu', detail: 'no dishes on the menu yet' }] };
+  }
 
   // Same portion resolution the production side uses, from the same function, so
   // the cost of a job cannot disagree with what the prep sheet says to make.

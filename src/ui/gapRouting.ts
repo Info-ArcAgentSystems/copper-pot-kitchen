@@ -105,9 +105,9 @@ export function routeGaps(gaps: readonly RequirementGap[]): RoutedGaps {
 /**
  * `MissingReason` is a DIFFERENT union from `RequirementGap['reason']`.
  *
- * They overlap heavily, but costing can fail for four reasons shopping never
- * encounters — an unpriced ingredient, an unpriced extra, no applicable rate, and
- * no guest count. Forcing one map to serve both would mean either a partial map
+ * They overlap heavily, but costing can fail for reasons shopping never
+ * encounters — an unpriced ingredient, an unpriced extra, no applicable rate, no
+ * guest count, and (Nov 2026) no menu at all. Forcing one map to serve both would mean either a partial map
  * with a `default:` branch, or a union nobody can reason about. Two total maps is
  * the honest shape.
  */
@@ -130,6 +130,7 @@ const MISSING_ROUTING: Record<MissingReason, Flag['where'] | 'check'> = {
   cycle: 'Library → Recipes',
 
   // Something about this job.
+  no_menu: 'Jobs',
   no_portions: 'Jobs',
   no_guest_count: 'Jobs',
   unpriced_extra: 'Jobs',

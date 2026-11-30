@@ -161,6 +161,12 @@ export interface AskOptions {
   readonly token: string;
   /** Injected so the client is testable without a network. */
   readonly send?: typeof fetch;
+  /**
+   * Lets the screen's Stop button cancel the request. A stopped ask is the
+   * caller's to recognise (it checks the signal); here it simply ends like any
+   * other failure to reach Sous, so nothing half-answered can come back.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -186,6 +192,7 @@ export async function askSous(
         authorization: `Bearer ${options.token}`,
       },
       body: JSON.stringify({ message, context, history: buildHistory(history) }),
+      signal: options.signal,
     });
   } catch {
     return {

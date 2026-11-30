@@ -17,7 +17,7 @@
  * engine output, rendered once (Rule 7).
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabaseDb } from '../../data/client';
 import {
   clientRateRepository,
@@ -48,6 +48,14 @@ const addDays = (date: string, days: number): string => {
   return new Date(Date.UTC(y, m - 1, d) + days * 86_400_000).toISOString().slice(0, 10);
 };
 
+/** Questions that map onto Sous's real tools — shopping, prep, money, problems. */
+const SUGGESTIONS = [
+  'What do I need to buy this week?',
+  'What is still to prep this week?',
+  'How much will I make this week?',
+  'Which jobs have problems?',
+] as const;
+
 export function AskSous({
   inPanel = false,
   onSaved,
@@ -69,6 +77,10 @@ export function AskSous({
 
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
+  /** The question in flight, shown in the log at once so it never vanishes while Sous works. */
+  const [pending, setPending] = useState<string | null>(null);
+  const inFlight = useRef<AbortController | null>(null);
+  const logEnd = useRef<HTMLDivElement>(null);
   const [committing, setCommitting] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
 
@@ -172,11 +184,23 @@ export function AskSous({
     };
   }, [ready, jobs.state, recipes.state, ingredients.state, customers.state, rates.state, stock.state, templates.state]);
 
-  const ask = async (): Promise<void> => {
-    if (data === null || question.trim() === '') return;
+  /*
+   * STOP. Cancels the request to the model; nothing has been worked out yet at
+   * that point, because the engine only runs after the model has chosen a tool.
+   * The question goes back in the box, so asking again is one tap.
+   */
+  const stop = (): void => {
+    inFlight.current?.abort();
+  };
 
-    const asked = question.trim();
+  const ask = async (text?: string): Promise<void> => {
+    const asked = (text ?? question).trim();
+    if (data === null || asked === '' || asking) return;
+
+    const controller = new AbortController();
+    inFlight.current = controller;
     setAsking(true);
+    setPending(asked);
     setOutcome(null);
     setQuestion('');
 
@@ -186,7 +210,7 @@ export function AskSous({
       const base = import.meta.env.VITE_SUPABASE_URL ?? '';
 
       const reply = await askSous(
-        question,
+        asked,
         // Identifiers and labels only. No derived figure crosses this line.
         buildContext(
           data.jobs,
@@ -195,12 +219,19 @@ export function AskSous({
           data.customers,
           today(),
         ),
-        { url: `${base}/functions/v1/ask-sous`, token },
+        { url: `${base}/functions/v1/ask-sous`, token, signal: controller.signal },
         // Prior turns, so "what about Sunday?" resolves. It works by RE-ROUTING —
         // the model picks the same tool with new dates — not by remembering an
         // answer it was never shown.
         turns,
       );
+
+      // Stopped: say so, put the question back, and add nothing to the log.
+      if (controller.signal.aborted) {
+        setQuestion(asked);
+        setOutcome('Stopped. Nothing was looked up — ask again when you are ready.');
+        return;
+      }
 
       if (reply.kind === 'unresolved') {
         add({ question: asked, preamble: null, answer: null, refusal: reply.reason, proposal: null, tool: null });
@@ -246,8 +277,16 @@ export function AskSous({
       setLive(proposed === null ? null : { at: exchanges.length, proposal: proposed });
     } finally {
       setAsking(false);
+      setPending(null);
+      inFlight.current = null;
     }
   };
+
+  // The newest turn — or the question in flight — is kept in view, so an answer
+  // never lands below the fold of the panel where he cannot see it arrive.
+  useEffect(() => {
+    logEnd.current?.scrollIntoView({ block: 'nearest' });
+  }, [exchanges.length, pending]);
 
   const confirm = async (proposal: Proposal): Promise<void> => {
     setCommitting(true);
@@ -270,11 +309,22 @@ export function AskSous({
   const body = (
     <>
 
-      {exchanges.length === 0 && (
-        <p className="muted">
-          Sous can look at shopping, prep, packing, money and job readiness, and can propose a
-          change to a job for you to confirm. Every figure comes from your own data.
-        </p>
+      {exchanges.length === 0 && pending === null && (
+        <>
+          <p className="muted">
+            Sous can look at shopping, prep, packing, money and job readiness, and can propose a
+            change to a job for you to confirm. Every figure comes from your own data.
+          </p>
+          {/* One tap asks. Each maps to a tool Sous really has — none of them
+              promises something it cannot answer. */}
+          <div className="sous-suggest" role="group" aria-label="Try asking">
+            {SUGGESTIONS.map((s) => (
+              <button key={s} type="button" disabled={!ready} onClick={() => void ask(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       {/* The conversation. Oldest first, newest nearest the composer. */}
@@ -291,7 +341,19 @@ export function AskSous({
 
               {/* A refusal is shown as itself, not as a failure. Asking again is
                   cheap; acting on the wrong job is not. */}
-              {exchange.refusal !== null && <p className="warn">{exchange.refusal}</p>}
+              {exchange.refusal !== null && (
+                <>
+                  <p className="warn">{exchange.refusal}</p>
+                  <button
+                    type="button"
+                    className="chat-retry"
+                    disabled={asking}
+                    onClick={() => setQuestion(exchange.question)}
+                  >
+                    Ask this again
+                  </button>
+                </>
+              )}
 
               {exchange.answer !== null && (
                 <>
@@ -348,11 +410,39 @@ export function AskSous({
             </div>
           </section>
         ))}
+
+        {/* The question in flight, with a sign of life within a frame and a
+            way out. No made-up progress: Sous is choosing what to look up. */}
+        {pending !== null && (
+          <section className="chat-turn is-pending" aria-live="polite">
+            <p className="chat-asked">{pending}</p>
+            <div className="chat-said">
+              <span className="chat-thinking" role="status" aria-label="Sous is thinking">
+                <i />
+                <i />
+                <i />
+              </span>
+              <button type="button" className="chat-stop" onClick={stop}>
+                Stop
+              </button>
+            </div>
+          </section>
+        )}
+        <div ref={logEnd} aria-hidden="true" />
       </div>
 
       {outcome !== null && <p className="muted">{outcome}</p>}
 
-      <div className="chat-composer">
+      {/* ⌘/Ctrl + Enter asks, from anywhere in the box; plain Enter is a new line. */}
+      <div
+        className="chat-composer"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            void ask();
+          }
+        }}
+      >
         {/* Above the composer rather than replacing the screen: the transcript
             is still worth reading when a read has failed. */}
         <SourceNotice state={loaded} />
@@ -371,6 +461,7 @@ export function AskSous({
         >
           {asking ? 'Asking…' : 'Ask'}
         </button>
+        <p className="hint muted">⌘/Ctrl + Enter asks.</p>
       </div>
     </>
   );

@@ -3982,3 +3982,75 @@ body:has(.bulk-bar) .sous-bubble {
     opacity: 0.35;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   ASK SOUS — while it thinks (features/sous/AskSous.tsx). The question shows at
+   once with three pulsing dots and a Stop; suggestions fill an empty panel.
+   --------------------------------------------------------------------------- */
+
+.chat-turn {
+  animation: chat-in var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.chat-turn.is-pending .chat-said {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.chat-thinking {
+  display: inline-flex;
+  gap: 5px;
+  padding: var(--space-2) 0;
+}
+
+.chat-thinking i {
+  width: 8px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+  animation: chat-dot 1s ease-in-out infinite;
+}
+
+.chat-thinking i:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.chat-thinking i:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes chat-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.sous-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.sous-suggest button {
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
+.chat-retry {
+  margin-top: var(--space-2);
+}

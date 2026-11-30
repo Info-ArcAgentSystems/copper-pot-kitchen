@@ -129,3 +129,25 @@ describe('refusals, never throws', () => {
     expect(result.intent.tool).toBe('shopping_for_range');
   });
 });
+
+describe('Stop', () => {
+  it('hands the Stop signal to the request, and a stopped request answers nothing', async () => {
+    const controller = new AbortController();
+    let seen: AbortSignal | undefined;
+    const send = ((_: unknown, init?: { signal?: AbortSignal }) => {
+      seen = init?.signal;
+      controller.abort();
+      return Promise.reject(new Error('aborted'));
+    }) as unknown as typeof fetch;
+
+    const reply = await askSous('how much mince', buildContext([], [], [], [], '2026-08-20'), {
+      ...options(send),
+      signal: controller.signal,
+    });
+
+    expect(seen).toBe(controller.signal);
+    // No intent, so no engine run and nothing to show — the screen sees the
+    // aborted signal and reports "Stopped" itself.
+    expect(reply.kind).toBe('unresolved');
+  });
+});

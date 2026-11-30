@@ -408,7 +408,10 @@ export function Dashboard(): ReactNode {
           <h2>Worth a look</h2>
           <ul>
             {view.anomalies.map((a) => (
-              <li key={`${a.jobId}-${a.reason}`}>{a.detail}</li>
+              <li key={`${a.jobId}-${a.reason}`}>
+                {view.jobLabels[a.jobId] !== undefined && <strong>{view.jobLabels[a.jobId]} — </strong>}
+                {a.detail}
+              </li>
             ))}
           </ul>
         </section>

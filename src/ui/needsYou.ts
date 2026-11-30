@@ -35,7 +35,7 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
 export function needsYou(
   view: Pick<
     DashboardView,
-    'dietary' | 'anomalies' | 'money' | 'shopping' | 'enquiries' | 'backup'
+    'dietary' | 'anomalies' | 'jobLabels' | 'money' | 'shopping' | 'enquiries' | 'backup'
   >,
 ): Need[] {
   const out: Need[] = [];
@@ -58,7 +58,8 @@ export function needsYou(
     out.push({
       key: `anomaly-${a.jobId}-${a.reason}`,
       tone: 'safety',
-      title: a.detail,
+      // Which job, first — a problem he cannot place is a problem he cannot fix.
+      title: view.jobLabels[a.jobId] === undefined ? a.detail : `${view.jobLabels[a.jobId]} — ${a.detail}`,
       why:
         a.severity === 'critical'
           ? 'Critical — this would go wrong on the day if left.'
@@ -120,7 +121,9 @@ export function needsYou(
       key: 'minor',
       tone: 'plain',
       title: `${minor.length} smaller ${plural(minor.length, 'thing', 'things')} worth a look`,
-      why: minor[0]?.detail ?? '',
+      why: minor
+        .map((a) => (view.jobLabels[a.jobId] === undefined ? a.detail : `${view.jobLabels[a.jobId]} — ${a.detail}`))
+        .join(' · '),
       action: { label: 'Open jobs', to: '/jobs' },
     });
   }

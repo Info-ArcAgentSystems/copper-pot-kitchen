@@ -18,6 +18,7 @@
  */
 
 import { formatMoney } from './form';
+import { jobLabel, readableDate } from './jobLabel';
 import { routeGaps } from './gapRouting';
 import { buildPrepView } from './prepView';
 import { buildShoppingView } from './shoppingView';
@@ -38,8 +39,10 @@ export interface Answer {
 }
 
 /** Reads as a date a person would say, without inventing a locale format. */
+/** Dates as he says them ("Fri 20 Nov"); an unreadable one is shown as typed, not hidden. */
+const day = (iso: string): string => readableDate(iso) ?? iso;
 const range = (from: string, to: string): string =>
-  from === to ? `on ${from}` : `between ${from} and ${to}`;
+  from === to ? `on ${day(from)}` : `between ${day(from)} and ${day(to)}`;
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
@@ -297,7 +300,12 @@ export function renderAnswer(result: ToolResult, data: SousData): Answer {
 
       return {
         lead: `${anomalies.length} ${plural(anomalies.length, 'thing', 'things')} to look at ${range(result.value.from, result.value.to)}.`,
-        detail: anomalies.map((a) => a.detail),
+        // Each line leads with its job, or two "no service time recorded"
+        // lines cannot be told apart.
+        detail: anomalies.map((a) => {
+          const job = data.jobs.find((j) => j.id === a.jobId);
+          return job === undefined ? a.detail : `${jobLabel(job, data.customers)} — ${a.detail}`;
+        }),
         flags: [],
       };
     }

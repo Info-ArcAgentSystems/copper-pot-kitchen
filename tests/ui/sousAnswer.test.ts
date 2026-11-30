@@ -78,7 +78,8 @@ describe('"how much X do I need" — the question that started this', () => {
     // adobo and a month's adobo read identically otherwise.
     const answer = renderAnswer(howMuch(needed()), data);
 
-    expect(answer.lead).toContain('between 2026-08-20 and 2026-08-27');
+    // Readable dates (Nov 2026), not ISO strings.
+    expect(answer.lead).toContain('between Thu 20 Aug and Thu 27 Aug');
     expect(answer.lead).toContain('4 × 1 kg');
     expect(answer.lead).not.toMatch(/which dates|specify/i);
   });
@@ -92,7 +93,7 @@ describe('"how much X do I need" — the question that started this', () => {
     );
 
     expect(answer.lead).toContain('No adobo needed');
-    expect(answer.lead).toContain('2026-08-20');
+    expect(answer.lead).toContain('Thu 20 Aug');
     expect(answer.lead).not.toContain('anomal');
   });
 
@@ -133,7 +134,8 @@ describe('"how much X do I need" — the question that started this', () => {
     const answer = renderAnswer(howMuch(blocked()), data);
 
     expect(answer.lead).toContain('beef mince');
-    expect(answer.lead).toContain('between 2026-08-20 and 2026-08-27');
+    // Readable dates (Nov 2026), not ISO strings.
+    expect(answer.lead).toContain('between Thu 20 Aug and Thu 27 Aug');
     expect(answer.lead).toMatch(/can't|cannot/i);
   });
 

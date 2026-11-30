@@ -21,6 +21,7 @@ const calm: Input = {
   } as unknown as DashboardView['money'],
   shopping: { outstanding: 0, blocked: 0 },
   enquiries: 0,
+  jobLabels: {},
   backup: { state: 'known', at: '2026-11-27', daysAgo: 1, message: 'Last backup 1 day ago.' },
 };
 
@@ -93,5 +94,16 @@ describe('needsYou', () => {
     });
     expect(items[0]?.title).toBe('Dietary — 2 possible conflicts to review');
     expect(items[0]?.title).not.toMatch(/safe/i);
+  });
+});
+
+describe('needsYou names the job', () => {
+  it('leads each anomaly with its job, so two identical problems can be told apart', () => {
+    const items = needsYou({
+      ...calm,
+      anomalies: [anomaly('critical', 'no service time recorded')],
+      jobLabels: { j1: 'Fri 20 Nov · B.B.Q · Aoife' },
+    });
+    expect(items[0]?.title).toBe('Fri 20 Nov · B.B.Q · Aoife — no service time recorded');
   });
 });

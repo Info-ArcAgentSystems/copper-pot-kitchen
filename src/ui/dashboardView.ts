@@ -48,6 +48,7 @@ import type {
   Recipe,
   StockLevel,
 } from '../engine/types';
+import { jobLabel } from './jobLabel';
 
 export interface DashboardInput {
   readonly jobs: readonly Job[];
@@ -84,6 +85,8 @@ export interface DashboardView {
   /** Jobs in the window still waiting to be confirmed — not shopped or prepped for. */
   readonly enquiries: number;
   readonly anomalies: readonly Anomaly[];
+  /** "Fri 20 Nov · B.B.Q · Aoife" for every job an anomaly can name, so each line says which job. */
+  readonly jobLabels: Readonly<Record<string, string>>;
   /** Issues, not a count — Rule 16 forbids a summable dietary total. */
   readonly dietary: readonly DietaryIssue[];
   readonly money: RangeMoneyResult;
@@ -158,6 +161,7 @@ export function buildDashboardView(input: DashboardInput): DashboardView {
     anomalies: anomalyScan(live, recipes)
       .slice()
       .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]),
+    jobLabels: Object.fromEntries(live.map((j) => [j.id, jobLabel(j, customers)])),
     dietary: nextJobs.flatMap((n) => n.dietary),
     money: rangeMoney(windowJobs, customers, rates, recipes, ingredients),
     // `historicalAggregate` aggregates CLOSED jobs only, and that is the right

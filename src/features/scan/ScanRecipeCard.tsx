@@ -23,6 +23,7 @@ import { PhotoGate } from './PhotoGate';
 import { Screen } from '../../ui/Screen';
 import { useAsync } from '../../ui/useAsync';
 import type { DataSource } from '../../ui/sourceState';
+import { ReadingNote } from '../../ui/ReadingNote';
 
 /** How a resolved name reads, in his terms rather than the type's. */
 function resolutionOf(resolved: { kind: string; matches?: readonly string[] }): string {
@@ -116,7 +117,7 @@ export function ScanRecipeCard(): ReactNode {
 
       <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
 
-      {busy && <p className="muted">Reading it…</p>}
+      {busy && <ReadingNote />}
 
       {refusal !== null && (
         <p className="error" role="alert">

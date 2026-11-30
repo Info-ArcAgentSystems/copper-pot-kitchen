@@ -38,6 +38,7 @@ import type {
   SupplierId,
 } from '../../engine/types';
 import { useKitchen } from '../../auth/kitchenState';
+import { ReadingNote } from '../../ui/ReadingNote';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -265,7 +266,7 @@ export function ScanInvoice(): ReactNode {
 
       <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
 
-      {busy && <p className="muted">Reading it…</p>}
+      {busy && <ReadingNote />}
 
       {refusal !== null && (
         <p className="error" role="alert">

@@ -205,6 +205,7 @@ export function Jobs(): ReactNode {
         <RecordScreen<JobRow>
           title="Jobs"
           icon="jobs"
+          description="Every booking, enquiry and finished job."
           why="everything the kitchen does is one of them, and shopping, prep and packing are all derived from this list"
           addLabel="Add a job"
           emptyDescription="A job is one service: who, where, when, how many, and what you are cooking."

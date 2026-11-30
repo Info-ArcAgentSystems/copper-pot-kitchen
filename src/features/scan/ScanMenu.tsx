@@ -30,6 +30,7 @@ import { Screen } from '../../ui/Screen';
 import { useAsync } from '../../ui/useAsync';
 import type { DataSource } from '../../ui/sourceState';
 import type { Ingredient } from '../../engine/types';
+import { ReadingNote } from '../../ui/ReadingNote';
 
 interface DishState {
   readonly candidates: readonly WebRecipeReview[];
@@ -153,7 +154,7 @@ export function ScanMenu(): ReactNode {
 
       <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
 
-      {busy && <p className="muted">Reading it…</p>}
+      {busy && <ReadingNote />}
 
       {refusal !== null && (
         <p className="error" role="alert">

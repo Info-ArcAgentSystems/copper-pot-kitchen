@@ -330,7 +330,9 @@ h3 {
    */
   min-height: 0;
   padding: var(--space-4);
-  padding-bottom: var(--space-6);
+  /* Room to scroll the last row clear of the Ask Sous bubble (56px + its gap),
+     so nothing at the bottom right is ever stuck underneath it. */
+  padding-bottom: calc(56px + var(--space-6) + var(--space-4));
   overflow-y: auto;
 }
 
@@ -2180,21 +2182,20 @@ section.danger-zone h2 {
 
 /* Three labels share 375px on a phone, so the short wording shows there and the
    full wording takes over as soon as there is room. */
-.seg-short {
-  display: inline;
-}
-
-.seg-long {
-  display: none;
+/*
+ * Only a tab that HAS a short label swaps to it. A tab with one label keeps it
+ * at every width: hiding `.seg-long` unconditionally left Library's Recipes /
+ * Ingredients tabs blank on every phone, because they have no short wording.
+ */
+@media (max-width: 419px) {
+  .segmented button:has(> .seg-short) > .seg-long {
+    display: none;
+  }
 }
 
 @media (min-width: 420px) {
   .seg-short {
     display: none;
-  }
-
-  .seg-long {
-    display: inline;
   }
 }
 
@@ -3919,4 +3920,65 @@ body:has(.bulk-bar) .sous-bubble {
 
 .sheet-discard > button {
   flex: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   CONSISTENCY PASS (Nov 2026)
+   --------------------------------------------------------------------------- */
+
+/* The list's own actions keep clear of the Ask Sous bubble on a phone, where
+   the bubble sits over the right-hand button at the foot of a short list. */
+@media (max-width: 759px) {
+  .record-actions {
+    padding-right: 72px;
+  }
+}
+
+/* Filter chips that run off the edge fade out instead of being cut mid-word,
+   so it reads as "scroll for more". */
+.filter-chips {
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+
+/* READING A PHOTO (ui/ReadingNote.tsx): an honest, indeterminate bar — it says
+   "working", never a made-up percentage — and how long it usually takes. */
+.reading-note {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.reading-bar {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--button-bg);
+  border-top: 6px solid transparent;
+}
+
+.reading-bar::after {
+  content: '';
+  position: absolute;
+  inset: -6px auto 0 0;
+  width: 35%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: reading-sweep 1.4s linear infinite;
+}
+
+@keyframes reading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-bar::after {
+    width: 100%;
+    opacity: 0.35;
+  }
 }

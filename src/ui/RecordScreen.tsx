@@ -42,6 +42,8 @@ export interface BulkDelete<T> {
 
 export interface RecordScreenProps<T> {
   readonly title: string;
+  /** One line under the heading, like every other screen's. Only when this screen has its own heading. */
+  readonly description?: string;
   /**
    * The clause after the dash when this read fails: "could not load your
    * suppliers — THE SHOPPING LIST IS GROUPED BY THEM, so without them it
@@ -116,6 +118,7 @@ export interface ListFilter<T> {
 export function RecordScreen<T>({
   title,
   why,
+  description,
   emptyDescription,
   addLabel,
   load,
@@ -230,7 +233,7 @@ export function RecordScreen<T>({
     );
 
   return (
-    <Screen title={inShell ? undefined : title} icon={icon}>
+    <Screen title={inShell ? undefined : title} icon={icon} description={inShell ? undefined : description}>
 
       {/* Under the heading, above the list: a second read of the screen's own
           has somewhere to speak without arriving before its own screen. */}
@@ -241,7 +244,7 @@ export function RecordScreen<T>({
           title={`No ${title.toLowerCase()} yet`}
           description={emptyDescription}
           action={
-            <button type="button" onClick={() => setEditing(null)}>
+            <button type="button" className="primary" onClick={() => setEditing(null)}>
               {addLabel}
             </button>
           }
@@ -265,7 +268,7 @@ export function RecordScreen<T>({
                 />
               )}
               {filters !== undefined && (
-                <div className="chips" role="group" aria-label={`Show ${title.toLowerCase()}`}>
+                <div className="chips filter-chips" role="group" aria-label={`Show ${title.toLowerCase()}`}>
                   {filters.map((f) => (
                     <button
                       key={f.key}
@@ -358,12 +361,13 @@ export function RecordScreen<T>({
             })}
           </ul>
 
+          {/* THE screen's main action, so it is the one blue button on it. */}
           {bulk === undefined ? (
-            <button type="button" onClick={() => setEditing(null)}>
+            <button type="button" className="primary" onClick={() => setEditing(null)}>
               {addLabel}
             </button>
           ) : !selecting ? (
-            <div className="actions">
+            <div className="actions record-actions">
               <button
                 type="button"
                 onClick={() => {
@@ -373,7 +377,7 @@ export function RecordScreen<T>({
               >
                 Select to delete
               </button>
-              <button type="button" onClick={() => setEditing(null)}>
+              <button type="button" className="primary" onClick={() => setEditing(null)}>
                 {addLabel}
               </button>
             </div>

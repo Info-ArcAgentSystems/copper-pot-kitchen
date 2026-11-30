@@ -100,6 +100,7 @@ import type {
   Recipe,
   RecipeId,
 } from '../../engine/types';
+import { ReadingNote } from '../../ui/ReadingNote';
 
 /** The chip beside a box: where this value came from, in his words. */
 const CHIP: Record<ReturnType<typeof originOf>, string> = {
@@ -1069,7 +1070,7 @@ export function ScanJobSheet(): ReactNode {
 
       <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
 
-      {busy && page === null && <p className="muted">Reading it…</p>}
+      {busy && page === null && <ReadingNote />}
 
       {refusal !== null && (
         <p className="error" role="alert">

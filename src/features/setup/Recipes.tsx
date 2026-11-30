@@ -168,8 +168,10 @@ export function Recipes(): ReactNode {
           {/* Confidence on the row, not buried in the form: this is how he sees
               at a glance which recipes he does not yet trust. */}
           {r.confidence !== 'locked' && (
-            <span className="unresolved">
-              {r.confidence === 'missing' ? 'quantities missing' : 'needs confirming'}
+            <span className="row-tags">
+              <span className="row-tag is-warn">
+                {r.confidence === 'missing' ? 'Quantities missing' : 'Needs confirming'}
+              </span>
             </span>
           )}
           </span>

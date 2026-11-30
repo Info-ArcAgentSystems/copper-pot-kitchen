@@ -253,6 +253,28 @@ export function RecordScreen<T>({
         <>
           {outcome !== null && <BulkResult outcome={outcome} onDismiss={() => setOutcome(null)} />}
 
+          {/* THE screen's main action, at the top where the eye starts — the one
+              blue button on the screen — with Select beside it. Selecting
+              itself works at the foot of the list, under the rows it ticks. */}
+          {!selecting && (
+            <div className="actions record-actions">
+              {bulk !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOutcome(null);
+                    setSelecting(true);
+                  }}
+                >
+                  Select to delete
+                </button>
+              )}
+              <button type="button" className="primary" onClick={() => setEditing(null)}>
+                {addLabel}
+              </button>
+            </div>
+          )}
+
           {(searchText !== undefined || filters !== undefined) && (
             <div className="list-tools">
               {searchText !== undefined && (
@@ -361,27 +383,7 @@ export function RecordScreen<T>({
             })}
           </ul>
 
-          {/* THE screen's main action, so it is the one blue button on it. */}
-          {bulk === undefined ? (
-            <button type="button" className="primary" onClick={() => setEditing(null)}>
-              {addLabel}
-            </button>
-          ) : !selecting ? (
-            <div className="actions record-actions">
-              <button
-                type="button"
-                onClick={() => {
-                  setOutcome(null);
-                  setSelecting(true);
-                }}
-              >
-                Select to delete
-              </button>
-              <button type="button" className="primary" onClick={() => setEditing(null)}>
-                {addLabel}
-              </button>
-            </div>
-          ) : (
+          {bulk !== undefined && selecting && (
             (() => {
               const deletable = visible.filter((i) => (bulk.lockedReason?.(i) ?? null) === null);
               const chosen = visible.filter((i) => selected.has(keyOf(i)));

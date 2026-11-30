@@ -3926,12 +3926,11 @@ body:has(.bulk-bar) .sous-bubble {
    CONSISTENCY PASS (Nov 2026)
    --------------------------------------------------------------------------- */
 
-/* The list's own actions keep clear of the Ask Sous bubble on a phone, where
-   the bubble sits over the right-hand button at the foot of a short list. */
-@media (max-width: 759px) {
-  .record-actions {
-    padding-right: 72px;
-  }
+/* The list's actions sit above it: Select on the left, the blue Add on the
+   right, like every page header. */
+.record-actions {
+  justify-content: flex-end;
+  margin-bottom: var(--space-3);
 }
 
 /* Filter chips that run off the edge fade out instead of being cut mid-word,

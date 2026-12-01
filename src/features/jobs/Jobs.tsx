@@ -42,6 +42,7 @@ import { jobRevenue } from '../../engine/costing';
 import { portionsDerivable } from '../../engine/rules';
 import type { JobChanges } from '../../engine/impact';
 import { ImpactPreview } from './ImpactPreview';
+import { JobHistory } from './JobHistory';
 import { useKitchen } from '../../auth/kitchenState';
 import type {
   AllocatedDietary,
@@ -939,6 +940,8 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
       )}
 
       <Field label="Notes" value={notes} onChange={setNotes} multiline />
+      {/* What changed on this job, newest first — the audit trail, readable. */}
+      {job !== null && <JobHistory jobId={job.id} />}
     </RecordForm>
   );
 }

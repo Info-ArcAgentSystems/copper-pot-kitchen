@@ -23,9 +23,12 @@ import {
   customerRepository,
   ingredientRepository,
   jobRepository,
+  prepStateReader,
   recipeRepository,
   stockRepository,
 } from '../../data/repositories';
+import { prepPlanByDay, productionBuckets } from '../../engine/production';
+import { buildPrepView } from '../../ui/prepView';
 import { buildDashboardView } from '../../ui/dashboardView';
 import { needsYou } from '../../ui/needsYou';
 import { BACKUP_STORAGE_KEY } from '../../ui/backup';
@@ -37,7 +40,7 @@ import { useAsync } from '../../ui/useAsync';
 import { Screen } from '../../ui/Screen';
 import { SourceNotice } from '../../ui/SourceNotice';
 import { sourceState, type DataSource } from '../../ui/sourceState';
-import type { Cents } from '../../engine/types';
+import type { Cents, IsoDate } from '../../engine/types';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -114,6 +117,10 @@ export function Dashboard(): ReactNode {
   const customers = useAsync(() => customerRepository(db).list(), []);
   const rates = useAsync(() => clientRateRepository(db).list(), []);
   const stock = useAsync(() => stockRepository(db).list(), []);
+  const prepTicks = useAsync(
+    () => prepStateReader(db).forRange(today() as IsoDate, today() as IsoDate),
+    [],
+  );
 
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(() => addDays(today(), 7));
@@ -155,6 +162,12 @@ export function Dashboard(): ReactNode {
       state: stock.state,
       reload: stock.reload,
     },
+    {
+      what: 'today’s prep ticks',
+      why: 'they say how much of today’s prep is done',
+      state: prepTicks.state,
+      reload: prepTicks.reload,
+    },
   ];
   const loaded = sourceState(sources);
   const ready = loaded.kind === 'ready';
@@ -182,6 +195,32 @@ export function Dashboard(): ReactNode {
       savedBackup: readSavedBackup(),
     });
   }, [ready, jobs.state, recipes.state, ingredients.state, customers.state, rates.state, stock.state, from, to]);
+
+  /*
+   * TODAY'S PREP, as progress. The Prep screen's own derivation — the same
+   * engine calls and the same view builder — narrowed to today, then counted:
+   * how many lines, how many ticked. Nothing here is a new calculation, so the
+   * bar can never disagree with the list it opens.
+   */
+  const prepToday = useMemo(() => {
+    if (!ready) return null;
+    const jobList = jobs.state.status === 'ready' ? jobs.state.data : [];
+    const recipeList = recipes.state.status === 'ready' ? recipes.state.data : [];
+    const preppable = jobList.filter((j) => j.status === 'confirmed' || j.status === 'in_prep');
+    const days = prepPlanByDay(productionBuckets(preppable, recipeList)).filter(
+      (d) => d.prepDate === today(),
+    );
+    const view = buildPrepView(
+      days,
+      [],
+      jobList,
+      customers.state.status === 'ready' ? customers.state.data : [],
+      prepTicks.state.status === 'ready' ? prepTicks.state.data : [],
+      recipeList,
+    );
+    const lines = view.days.flatMap((d) => d.lines);
+    return { total: lines.length, done: lines.filter((l) => l.done).length };
+  }, [ready, jobs.state, recipes.state, customers.state, prepTicks.state]);
 
   /*
    * THIS LINE USED TO SAY "Loading…" FOREVER.
@@ -287,6 +326,26 @@ export function Dashboard(): ReactNode {
           what the view above already holds. An empty list says what it means:
           nothing was found, not "everything is fine".
           ------------------------------------------------------------------ */}
+      {/* Only on a day with prep to do — an empty bar would be a chart of nothing. */}
+      {prepToday !== null && prepToday.total > 0 && (
+        <Link className="tile prep-today" to="/service/prep">
+          <span className="prep-today-text num">
+            Today’s prep · {prepToday.done} of {prepToday.total} done
+          </span>
+          <span
+            className="prep-today-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={prepToday.total}
+            aria-valuenow={prepToday.done}
+            aria-label="Today’s prep"
+          >
+            <i style={{ inlineSize: `${(prepToday.done / prepToday.total) * 100}%` }} />
+          </span>
+          <span className="tile-go">Open prep</span>
+        </Link>
+      )}
+
       <SectionHeading icon="chart">Needs you</SectionHeading>
       {needs.length === 0 ? (
         <p className="muted">

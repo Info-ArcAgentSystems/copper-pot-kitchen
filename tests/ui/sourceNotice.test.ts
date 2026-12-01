@@ -63,7 +63,7 @@ const code = (path: string): string => strip(src(path));
  * transcript, and the two forms keep the form.
  */
 const GATED = [
-  { file: 'features/dashboard/Dashboard.tsx', reads: 6, title: 'Today', whole: true, gate: 'self' },
+  { file: 'features/dashboard/Dashboard.tsx', reads: 7, title: 'Today', whole: true, gate: 'self' },
   /*
    * The three views inside the Service shell. Titleless on purpose — see
    * `whole` above and `tests/ui/screen.test.ts`, which is what stops the

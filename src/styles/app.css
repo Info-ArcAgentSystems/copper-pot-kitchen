@@ -4053,3 +4053,50 @@ body:has(.bulk-bar) .sous-bubble {
 .chat-retry {
   margin-top: var(--space-2);
 }
+
+/* A job's history (features/jobs/JobHistory.tsx): what changed, and when. */
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--size-small);
+}
+
+.history li:last-child {
+  border-bottom: 0;
+}
+
+/* Today's prep progress (Dashboard): "3 of 7 done", and a bar that fills. */
+.prep-today {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.prep-today-text {
+  font-weight: var(--weight-semi);
+}
+
+.prep-today-bar {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--button-bg);
+}
+
+.prep-today-bar i {
+  display: block;
+  border-top: 8px solid var(--ok);
+  transition: inline-size var(--dur-enter) var(--ease-out);
+}

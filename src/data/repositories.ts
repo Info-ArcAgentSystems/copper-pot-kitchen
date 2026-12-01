@@ -843,3 +843,13 @@ export const backupRepository = (db: Db) => ({
     return db.rpc('clear_kitchen', {});
   },
 });
+
+/**
+ * READ-ONLY view of the prep ticks, for screens that report prep but must never
+ * write it (Today). Exposes `forRange` and nothing else, so `setDone` is not
+ * reachable from them at all — `tests/ui/derived.test.ts` keeps the dashboard
+ * from importing the writable repository.
+ */
+export const prepStateReader = (db: Db) => ({
+  forRange: (from: IsoDate, to: IsoDate) => prepStateRepository(db).forRange(from, to),
+});

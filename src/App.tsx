@@ -11,31 +11,49 @@
  */
 
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { KitchenProvider } from './auth/KitchenContext';
 import { useKitchen } from './auth/kitchenState';
 import { RequireKitchen } from './auth/RequireKitchen';
 import { signOut } from './auth/session';
-import { Setup } from './features/setup/Setup';
-import { Customers } from './features/setup/Customers';
-import { Properties } from './features/setup/Properties';
-import { Suppliers } from './features/setup/Suppliers';
-import { RateCard } from './features/setup/RateCard';
-import { ServiceTemplates } from './features/setup/ServiceTemplates';
-import { SavedMenus } from './features/setup/SavedMenus';
-import { ClientGroups } from './features/setup/ClientGroups';
-import { BackupScreen } from './features/setup/Backup';
 import { Jobs } from './features/jobs/Jobs';
 import { Dashboard } from './features/dashboard/Dashboard';
-import { Service } from './features/service/Service';
-import { Library } from './features/library/Library';
-import { ScanHub } from './features/scan/ScanHub';
-import { ScanJobSheet } from './features/scan/ScanJobSheet';
-import { ScanRecipeCard } from './features/scan/ScanRecipeCard';
-import { ScanInvoice } from './features/scan/ScanInvoice';
-import { ScanMenu } from './features/scan/ScanMenu';
-import { Money } from './features/money/Money';
 import { NotFound } from './features/NotFound';
+import { RouteBoundary } from './ui/RouteBoundary';
+
+/*
+ * LOADED WHEN FIRST OPENED. Today and Jobs — what he opens the app to — come in
+ * the first download; everything else (the scanners, Money, Setup, Library,
+ * Service) arrives the first time its tab is tapped. On a phone over mobile data
+ * that is the difference between one large download before anything shows and a
+ * small one now plus a quick one later.
+ */
+const Setup = lazy(() => import('./features/setup/Setup').then((m) => ({ default: m.Setup })));
+const Customers = lazy(() => import('./features/setup/Customers').then((m) => ({ default: m.Customers })));
+const Properties = lazy(() => import('./features/setup/Properties').then((m) => ({ default: m.Properties })));
+const Suppliers = lazy(() => import('./features/setup/Suppliers').then((m) => ({ default: m.Suppliers })));
+const RateCard = lazy(() => import('./features/setup/RateCard').then((m) => ({ default: m.RateCard })));
+const ServiceTemplates = lazy(() => import('./features/setup/ServiceTemplates').then((m) => ({ default: m.ServiceTemplates })));
+const SavedMenus = lazy(() => import('./features/setup/SavedMenus').then((m) => ({ default: m.SavedMenus })));
+const ClientGroups = lazy(() => import('./features/setup/ClientGroups').then((m) => ({ default: m.ClientGroups })));
+const BackupScreen = lazy(() => import('./features/setup/Backup').then((m) => ({ default: m.BackupScreen })));
+const Service = lazy(() => import('./features/service/Service').then((m) => ({ default: m.Service })));
+const Library = lazy(() => import('./features/library/Library').then((m) => ({ default: m.Library })));
+const ScanHub = lazy(() => import('./features/scan/ScanHub').then((m) => ({ default: m.ScanHub })));
+const ScanJobSheet = lazy(() => import('./features/scan/ScanJobSheet').then((m) => ({ default: m.ScanJobSheet })));
+const ScanRecipeCard = lazy(() => import('./features/scan/ScanRecipeCard').then((m) => ({ default: m.ScanRecipeCard })));
+const ScanInvoice = lazy(() => import('./features/scan/ScanInvoice').then((m) => ({ default: m.ScanInvoice })));
+const ScanMenu = lazy(() => import('./features/scan/ScanMenu').then((m) => ({ default: m.ScanMenu })));
+const Money = lazy(() => import('./features/money/Money').then((m) => ({ default: m.Money })));
 import { AskSous } from './features/sous/AskSous';
 import { SousProvider } from './features/sous/SousContext';
 import { Sheet } from './ui/Sheet';
@@ -273,6 +291,12 @@ function SousBubble({ onSaved }: { readonly onSaved: () => void }): ReactNode {
   );
 }
 
+/** The boundary, reset on every move to another screen so a tab change retries. */
+function PathBoundary({ children }: { readonly children: ReactNode }): ReactNode {
+  const { pathname } = useLocation();
+  return <RouteBoundary key={pathname}>{children}</RouteBoundary>;
+}
+
 export default function App(): ReactNode {
   const [dataVersion, setDataVersion] = useState(0);
   return (
@@ -305,7 +329,10 @@ export default function App(): ReactNode {
             {/* Re-keyed when Sous saves a change from the bubble, so the page
                 underneath re-reads instead of showing the job as it was. */}
             <div className="content" key={dataVersion}>
-              <Routes>
+              {/* A screen still downloading says so — after a beat, so a fast one never flashes it. */}
+            <PathBoundary>
+            <Suspense fallback={<p className="muted route-loading">Opening…</p>}>
+            <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/jobs" element={<Jobs />} />
               {/* Bookmarks from the eight-tab era. Each resolves rather than
@@ -350,6 +377,8 @@ export default function App(): ReactNode {
                   around an empty column. */}
               <Route path="*" element={<NotFound />} />
               </Routes>
+            </Suspense>
+            </PathBoundary>
             </div>
           </main>
           <SousBubble onSaved={() => setDataVersion((v) => v + 1)} />

@@ -4100,3 +4100,30 @@ body:has(.bulk-bar) .sous-bubble {
   border-top: 8px solid var(--ok);
   transition: inline-size var(--dur-enter) var(--ease-out);
 }
+
+/* Shown only if a screen takes more than a beat to download (App.tsx Suspense). */
+.route-loading {
+  opacity: 0;
+  animation: route-loading-show 1ms linear 300ms forwards;
+}
+
+@keyframes route-loading-show {
+  to {
+    opacity: 1;
+  }
+}
+
+/* A screen that could not be shown (ui/RouteBoundary.tsx). */
+.route-error {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-5);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.route-error h2 {
+  margin: 0;
+}

@@ -49,6 +49,9 @@ run "typecheck   (src, tests, vite.config)" npm run typecheck
 run "lint        (whole repo, incl. supabase/functions)" npm run lint
 run "unit        (engine, data, ui, sous)" npm run test
 run "golden pack (the contract with the owner)" npm run test:copperpot
+# The build is what Vercel runs. A CSS error once passed every gate above and
+# would only have failed on deploy — so the build is a gate here too.
+run "build       (what Vercel runs)" npm run build
 
 echo
 if [ "$failed" -eq 0 ]; then

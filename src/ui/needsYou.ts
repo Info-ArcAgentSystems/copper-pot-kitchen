@@ -35,7 +35,14 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
 export function needsYou(
   view: Pick<
     DashboardView,
-    'dietary' | 'anomalies' | 'jobLabels' | 'money' | 'shopping' | 'enquiries' | 'backup'
+    | 'dietary'
+    | 'anomalies'
+    | 'jobLabels'
+    | 'money'
+    | 'shopping'
+    | 'enquiries'
+    | 'uncheckedRecipes'
+    | 'backup'
   >,
 ): Need[] {
   const out: Need[] = [];
@@ -101,6 +108,20 @@ export function needsYou(
       title: `${blocked} shopping ${plural(blocked, 'quantity', 'quantities')} can’t be worked out`,
       why: 'The list leaves them out rather than guess. Open the list to see which, and why.',
       action: { label: 'Open shopping', to: '/service/shopping' },
+    });
+  }
+
+  // Recipes counted as they stand without anyone having said they are right.
+  // Told, never silently excluded: pulling them off shopping is his call.
+  const unchecked = view.uncheckedRecipes;
+  if (unchecked.length > 0) {
+    const n = unchecked.length;
+    out.push({
+      key: 'unchecked',
+      tone: 'money',
+      title: `${n} ${plural(n, 'recipe', 'recipes')} on these jobs ${plural(n, 'hasn’t', 'haven’t')} been checked`,
+      why: `${unchecked.join(', ')} — shopping and cost use ${plural(n, 'its', 'their')} quantities as they stand.`,
+      action: { label: 'Open recipes', to: '/library/recipes' },
     });
   }
 

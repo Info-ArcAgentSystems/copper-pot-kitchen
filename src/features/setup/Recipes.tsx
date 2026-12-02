@@ -45,6 +45,7 @@ import type {
   RecipeUnquantified,
   YieldType,
 } from '../../engine/types';
+import { recipeStatus, STATUS_TAG } from '../../ui/recipeStatus';
 
 const COURSES = [
   { value: '', label: 'No course' },
@@ -83,10 +84,15 @@ const YIELDS = [
   { value: 'batch', label: 'Batch (trays, cakes)' },
 ];
 
+/*
+ * TWO CHOICES, both his to make. "Quantities missing" is no longer a choice: the
+ * recipe itself says whether its quantities are there (`ui/recipeStatus.ts`), so
+ * the tag can never contradict the shopping list. A stored `missing` opens as
+ * "Not checked yet" and is saved as that.
+ */
 const CONFIDENCE = [
-  { value: 'locked', label: 'Locked — quantities are right' },
-  { value: 'confirm', label: 'Confirm — needs checking' },
-  { value: 'missing', label: 'Missing — quantities unknown' },
+  { value: 'confirm', label: 'Not checked yet' },
+  { value: 'locked', label: 'Checked — the quantities are right' },
 ];
 
 export function Recipes(): ReactNode {
@@ -167,10 +173,10 @@ export function Recipes(): ReactNode {
           </span>
           {/* Confidence on the row, not buried in the form: this is how he sees
               at a glance which recipes he does not yet trust. */}
-          {r.confidence !== 'locked' && (
+          {STATUS_TAG[recipeStatus(r)] !== null && (
             <span className="row-tags">
-              <span className="row-tag is-warn">
-                {r.confidence === 'missing' ? 'Quantities missing' : 'Needs confirming'}
+              <span className={`row-tag${recipeStatus(r) === 'incomplete' ? ' is-warn' : ''}`}>
+                {STATUS_TAG[recipeStatus(r)]}
               </span>
             </span>
           )}
@@ -231,7 +237,9 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
     recipe?.portionsPerBatch === null || recipe === null ? '' : String(recipe.portionsPerBatch),
   );
   const [batchUnit, setBatchUnit] = useState(textValue(recipe?.batchUnit ?? null));
-  const [confidence, setConfidence] = useState<string>(recipe?.confidence ?? 'confirm');
+  const [confidence, setConfidence] = useState<string>(
+    recipe?.confidence === 'locked' ? 'locked' : 'confirm',
+  );
   const [makeAhead, setMakeAhead] = useState(String(recipe?.makeAheadDays ?? 0));
   const [sameDayOnly, setSameDayOnly] = useState(recipe?.sameDayOnly ?? true);
   const [method, setMethod] = useState(textValue(recipe?.method ?? null));
@@ -531,10 +539,11 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
       )}
 
       <ChoiceField
-        label="Confidence"
+        label="Checked?"
         value={confidence}
         options={CONFIDENCE}
         onChange={setConfidence}
+        hint="Whether you have checked the quantities. Missing ones are spotted for you — a recipe with no ingredients, or a line with no amount, is tagged and kept off exact shopping either way."
       />
 
       <Field

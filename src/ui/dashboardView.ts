@@ -49,6 +49,7 @@ import type {
   StockLevel,
 } from '../engine/types';
 import { jobLabel } from './jobLabel';
+import { recipeStatus } from './recipeStatus';
 
 export interface DashboardInput {
   readonly jobs: readonly Job[];
@@ -84,6 +85,12 @@ export interface DashboardView {
   readonly shopping: { readonly outstanding: number; readonly blocked: number };
   /** Jobs in the window still waiting to be confirmed — not shopped or prepped for. */
   readonly enquiries: number;
+  /**
+   * Names of recipes on the window's live jobs that are complete but NOT CHECKED
+   * — they count toward shopping and cost as they stand, so he is told which.
+   * Incomplete ones are not listed here: the engine already flags those as gaps.
+   */
+  readonly uncheckedRecipes: readonly string[];
   readonly anomalies: readonly Anomaly[];
   /** "Fri 20 Nov · B.B.Q · Aoife" for every job an anomaly can name, so each line says which job. */
   readonly jobLabels: Readonly<Record<string, string>>;
@@ -158,6 +165,15 @@ export function buildDashboardView(input: DashboardInput): DashboardView {
       blocked: blockers.length,
     },
     enquiries: windowJobs.filter((j) => j.status === 'enquiry').length,
+    uncheckedRecipes: [
+      ...new Set(
+        live
+          .flatMap((j) => j.dishes.map((d) => d.recipeId))
+          .map((id) => recipes.find((r) => r.id === id))
+          .filter((r): r is Recipe => r !== undefined && recipeStatus(r) === 'unchecked')
+          .map((r) => r.name),
+      ),
+    ],
     anomalies: anomalyScan(live, recipes)
       .slice()
       .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]),

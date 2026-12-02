@@ -22,6 +22,7 @@ const calm: Input = {
   shopping: { outstanding: 0, blocked: 0 },
   enquiries: 0,
   jobLabels: {},
+  uncheckedRecipes: [],
   backup: { state: 'known', at: '2026-11-27', daysAgo: 1, message: 'Last backup 1 day ago.' },
 };
 
@@ -105,5 +106,20 @@ describe('needsYou names the job', () => {
       jobLabels: { j1: 'Fri 20 Nov · B.B.Q · Aoife' },
     });
     expect(items[0]?.title).toBe('Fri 20 Nov · B.B.Q · Aoife — no service time recorded');
+  });
+});
+
+describe('needsYou and unchecked recipes', () => {
+  it('names the recipes counted without being checked, after the money gaps', () => {
+    const items = needsYou({
+      ...calm,
+      shopping: { outstanding: 3, blocked: 1 },
+      uncheckedRecipes: ['Full Irish', 'Pancakes'],
+      enquiries: 1,
+    });
+    expect(items.map((i) => i.key)).toEqual(['blocked', 'unchecked', 'enquiries']);
+    expect(items[1]?.title).toBe('2 recipes on these jobs haven’t been checked');
+    expect(items[1]?.why).toContain('Full Irish, Pancakes');
+    expect(items[1]?.action.to).toBe('/library/recipes');
   });
 });

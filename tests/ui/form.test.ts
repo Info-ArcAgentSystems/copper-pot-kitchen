@@ -205,3 +205,11 @@ describe('parseQuantity — measured amounts, unlike parseCount', () => {
     expect(parseQuantity('  2.5  ').value).toBe(2.5);
   });
 });
+
+describe('formatMoney groups thousands (display only)', () => {
+  it('reads €1,040.00, and parses back to the same cents', () => {
+    expect(formatMoney(104000 as Cents)).toBe('€1,040.00');
+    expect(formatMoney(95000 as Cents)).toBe('€950.00');
+    expect(parseMoney(formatMoney(104000 as Cents)).cents).toBe(104000);
+  });
+});

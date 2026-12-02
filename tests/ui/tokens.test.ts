@@ -561,11 +561,16 @@ describe('blue is reserved for acting', () => {
      *            taps from that card and a text link is a small target with
      *            wet hands. One per card, so it never competes with the
      *            screen's main action.
+     *
+     *   today-add  ARGUED FOR, Dec 2026: "Add a job", Today's ONE main action,
+     *            styled like the blue Add on every list (the guide's "one
+     *            primary per screen"). It is the only blue thing on Today, so
+     *            the quiet-navigation rule still holds for everything else.
      */
     expect(links.length).toBeGreaterThan(3);
     for (const attrs of links) {
       expect(
-        /className="[^"]*\b(qlink|record|tile|need-go)\b/.test(attrs),
+        /className="[^"]*\b(qlink|record|tile|need-go|today-add)\b/.test(attrs),
         `a dashboard link is none of the four quiet forms: ${attrs.trim()}`,
       ).toBe(true);
     }

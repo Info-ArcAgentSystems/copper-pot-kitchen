@@ -1649,6 +1649,7 @@ button.link {
 
 .money-figures dd {
   margin: 0;
+  text-align: right;
   font-size: var(--size-figure);
   font-weight: var(--weight-semi);
   font-variant-numeric: var(--num);
@@ -2493,6 +2494,13 @@ section.danger-zone h2 {
   color: var(--ok);
 }
 
+/* Confirmed is the state he wants to see at a glance: the job is on. Same
+   green as done, on a faint green ground so it reads as a tag, not text. */
+.status-pill.is-confirmed {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
 /* ---------------------------------------------------------------------------
    LIST TOOLS — search and view chips above a list.
    --------------------------------------------------------------------------- */
@@ -2972,6 +2980,7 @@ section.danger-zone h2 {
    are what should stand out. */
 .money-figures dd.is-absent,
 .money-figures dd.unresolved {
+  text-align: left;
   font-size: var(--size-small);
   font-weight: var(--weight-normal);
   color: var(--text-muted);
@@ -4126,4 +4135,149 @@ body:has(.bulk-bar) .sous-bubble {
 
 .route-error h2 {
   margin: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   v3 MATCH (Dec 2026)
+   --------------------------------------------------------------------------- */
+
+/* Today's one main action: "Add a job", the same blue as every list's Add. */
+.today-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 var(--space-3);
+}
+
+.today-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-button);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--weight-semi);
+  text-decoration: none;
+}
+
+.today-add:focus-visible {
+  background: var(--accent-hover, var(--accent));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .today-add:hover {
+    background: var(--accent-hover, var(--accent));
+  }
+}
+
+.today-add:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 560px) {
+  .today-actions {
+    display: block;
+  }
+
+  .today-add {
+    width: 100%;
+  }
+}
+
+/*
+ * SHOPPING AND PREP ROWS, v3 layout: a round tick, WHAT it is in bold, HOW MUCH
+ * large on the right, and the working underneath in small type — nothing taken
+ * away, only reordered so the eye finds the item first and the amount second.
+ * The whole row is still the target.
+ */
+.shop-line .check,
+.prep-line .check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.shop-line .check input[type='checkbox'],
+.prep-line .check input[type='checkbox'] {
+  order: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 28px;
+  aspect-ratio: 1;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card) center / 16px no-repeat;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out);
+  cursor: pointer;
+}
+
+.shop-line .check input[type='checkbox']:checked,
+.prep-line .check input[type='checkbox']:checked {
+  border-color: var(--ok);
+  background-color: var(--ok);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+.shop-line .shop-name,
+.prep-line .prep-name {
+  order: 1;
+  min-width: 0;
+  font-size: var(--size-body);
+  font-weight: var(--weight-semi);
+}
+
+.shop-line .buy,
+.prep-line .batch {
+  order: 2;
+  text-align: right;
+}
+
+/* The working sits under the name, past the 28px tick and its gap. */
+.shop-line .workings,
+.prep-line .prep-total {
+  padding-left: calc(28px + var(--space-3));
+  color: var(--text-muted);
+}
+
+.prep-line .allocations {
+  padding-left: calc(28px + var(--space-3));
+}
+
+/* ---------------------------------------------------------------------------
+   DATES AS A SEGMENTED CONTROL (v3) — presets first, the range in words, the
+   boxes only behind Custom…. Same track-and-thumb as the view switcher, keyed
+   on aria-pressed because these are toggle buttons, not tabs.
+   --------------------------------------------------------------------------- */
+.date-range {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.date-presets button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+
+.date-range-said {
+  margin: 0;
+  font-size: var(--size-small);
+  color: var(--text-muted);
+}
+
+@media (min-width: 560px) {
+  .date-range {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .date-presets {
+    flex: 0 1 auto;
+  }
+  .date-presets button {
+    padding: 0 var(--space-3);
+  }
 }

@@ -77,7 +77,11 @@ export function moneyValue(cents: Cents | null): string {
  */
 export function formatMoney(cents: Cents | null, whenUnknown = 'not set'): string {
   const euros = toEuros(cents);
-  return euros === null ? whenUnknown : `€${euros.toFixed(2)}`;
+  // Thousands grouped ("€1,040.00") so a big figure reads at a glance. Display
+  // only — parseMoney already strips the commas on the way back in.
+  return euros === null
+    ? whenUnknown
+    : `€${euros.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // ---------------------------------------------------------------------------

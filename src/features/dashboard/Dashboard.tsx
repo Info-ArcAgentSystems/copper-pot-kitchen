@@ -31,6 +31,7 @@ import { prepPlanByDay, productionBuckets } from '../../engine/production';
 import { buildPrepView } from '../../ui/prepView';
 import { buildDashboardView } from '../../ui/dashboardView';
 import { needsYou } from '../../ui/needsYou';
+import { readableDate } from '../../ui/jobLabel';
 import { BACKUP_STORAGE_KEY } from '../../ui/backup';
 import { AHEAD, DateRangeBar } from '../../ui/DateRangeBar';
 import { SectionHeading } from '../../ui/icons';
@@ -109,7 +110,11 @@ function Figure({ label, value }: { label: string; value: string | null }): Reac
   );
 }
 
+/** How many "Needs you" items show before "Show more" — enough for the worst, short enough to read. */
+const NEEDS_FIRST = 5;
+
 export function Dashboard(): ReactNode {
+  const [showAllNeeds, setShowAllNeeds] = useState(false);
   const db = supabaseDb();
   const jobs = useAsync(() => jobRepository(db).list(), []);
   const recipes = useAsync(() => recipeRepository(db).list(), []);
@@ -269,6 +274,12 @@ export function Dashboard(): ReactNode {
       icon="home"
       description="How the coming days look, and what needs you now."
     >
+      {/* The one blue action on Today, as on every list: start a job. */}
+      <p className="today-actions">
+        <Link className="today-add" to="/jobs?new">
+          Add a job
+        </Link>
+      </p>
       {/* The SAME date control as Service and Money. It was two loose `.field`
           divs, which read as two unrelated blocks once the container owns the
           rhythm — and it was the only one of the three date-ranged screens that
@@ -354,7 +365,7 @@ export function Dashboard(): ReactNode {
         </p>
       ) : (
         <ol className="needs">
-          {needs.map((n, i) => (
+          {(showAllNeeds ? needs : needs.slice(0, NEEDS_FIRST)).map((n, i) => (
             <li key={n.key} className={`need need-${n.tone}`}>
               <span className="need-rank num" aria-hidden="true">
                 {i + 1}
@@ -369,6 +380,12 @@ export function Dashboard(): ReactNode {
             </li>
           ))}
         </ol>
+      )}
+      {/* The worst five lead; the rest are one tap away, never dropped. */}
+      {!showAllNeeds && needs.length > NEEDS_FIRST && (
+        <button type="button" className="link" onClick={() => setShowAllNeeds(true)}>
+          Show {needs.length - NEEDS_FIRST} more
+        </button>
       )}
 
       {/* ------------------------------------------------------------------ */}
@@ -389,7 +406,8 @@ export function Dashboard(): ReactNode {
                   <ReadinessRing met={n.readiness.metCount} total={n.readiness.total} />
                   <span className="record-body">
                     <strong>
-                      {n.job.serviceType ?? 'Job'} · {n.job.serviceDate ?? 'no date'}
+                      {n.job.serviceType ?? 'Job'} ·{' '}
+                      {readableDate(n.job.serviceDate) ?? n.job.serviceDate ?? 'no date'}
                     </strong>
                     <span className="muted">
                       {n.job.guests === null ? 'guest count not recorded' : `${n.job.guests} guests`} ·{' '}

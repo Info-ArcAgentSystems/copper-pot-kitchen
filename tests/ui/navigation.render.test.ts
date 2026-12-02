@@ -85,8 +85,10 @@ const ALL_ROUTES: readonly { readonly path: string; readonly redirectOnly: boole
 const ROUTES = ALL_ROUTES.filter((r) => r.path !== '*');
 
 /** A route pattern as a matcher, so `/library/recipes` resolves `/library/:view`. */
+// A query string (`/jobs?new`) is not part of the route — the router matches
+// the path alone — so it is dropped before matching.
 const matches = (pattern: string, path: string): boolean =>
-  new RegExp(`^${pattern.replace(/:[^/]+/g, '[^/]+')}$`).test(path);
+  new RegExp(`^${pattern.replace(/:[^/]+/g, '[^/]+')}$`).test(path.split('?')[0] ?? path);
 
 /**
  * Every in-app destination, by the file and the form it was written in.

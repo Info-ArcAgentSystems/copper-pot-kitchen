@@ -18,7 +18,8 @@
  *   he is overriding.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { supabaseDb } from '../../data/client';
 import {
   clientRateRepository,
@@ -159,7 +160,9 @@ function JobRowView({ row }: { readonly row: JobRow }): ReactNode {
       <span className="record-body">
         <span className="record-head">
           <strong>{rowTitle(row)}</strong>
-          <span className={`status-pill${DONE.has(j.status) ? ' is-done' : ''}`}>
+          <span
+            className={`status-pill${DONE.has(j.status) ? ' is-done' : j.status === 'confirmed' ? ' is-confirmed' : ''}`}
+          >
             {STATUS_LABEL[j.status]}
           </span>
         </span>
@@ -198,12 +201,22 @@ export function Jobs(): ReactNode {
   const db = supabaseDb();
   const repo = jobRepository(db);
 
+  // `/jobs?new` — Today's "Add a job" — opens the blank form once. The flag is
+  // read on arrival and then dropped from the address, so a refresh or Back does
+  // not keep reopening it.
+  const [params, setParams] = useSearchParams();
+  const [openBlank] = useState(() => params.has('new'));
+  useEffect(() => {
+    if (params.has('new')) setParams({}, { replace: true });
+  }, [params, setParams]);
+
   return (
     <>
       {/* Today's "See all jobs" and its job rows link to /jobs. The id stays
           as a stable anchor for anything that still points at the list. */}
       <div id="jobs-list">
         <RecordScreen<JobRow>
+          openBlank={openBlank}
           title="Jobs"
           icon="jobs"
           description="Every booking, enquiry and finished job."

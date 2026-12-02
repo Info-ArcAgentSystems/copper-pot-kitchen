@@ -25,6 +25,9 @@ import type { Cents } from '../engine/types';
 const PLOT = 140; // px of bar height for the largest week
 
 const money = (c: Cents | null): string => formatMoney(c, 'not known');
+/** Above a bar the column is narrow: whole euros drop the ".00" — exact, never
+ *  rounded. Any real cents stay, and the spoken label always has the full figure. */
+const barMoney = (c: Cents | null): string => money(c).replace(/\.00$/, '');
 
 function headline(weeks: readonly MoneyWeek[]): string {
   const cmp = latestComparison(weeks);
@@ -59,7 +62,7 @@ function bar(week: MoneyWeek, max: number, highlight: boolean): ReactNode {
   return (
     <>
       <span className="week-value num">
-        {money(week.revenue.total)}
+        {barMoney(week.revenue.total)}
         {week.state === 'partial' ? '*' : ''}
       </span>
       <i

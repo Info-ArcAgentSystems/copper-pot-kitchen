@@ -243,6 +243,8 @@ export function Shopping({ range }: { range?: DateRange }): ReactNode {
     try {
       await navigator.clipboard.writeText(text);
       setError(null);
+      // Said, not silent: a copy that shows nothing looks like a dead button.
+      show('Copied — paste it into WhatsApp');
     } catch {
       // Clipboard access is refused often enough on iOS Safari that failing
       // silently would look like a dead button.
@@ -338,6 +340,13 @@ export function Shopping({ range }: { range?: DateRange }): ReactNode {
           <button type="button" onClick={() => window.print()}>
             Print list
           </button>
+          {/* Beside Print, at the top, as in v3 — both are ways to take the list
+              out of the app, so they live together. */}
+          {!view.nothingToBuy && (
+            <button type="button" onClick={() => void copy()}>
+              Copy for WhatsApp
+            </button>
+          )}
         </div>
       )}
 
@@ -488,12 +497,6 @@ export function Shopping({ range }: { range?: DateRange }): ReactNode {
             ))}
           </ul>
         </section>
-      )}
-
-      {view !== null && !view.nothingToBuy && (
-        <button type="button" className="no-print" onClick={() => void copy()}>
-          Copy for WhatsApp
-        </button>
       )}
 
       {toast}

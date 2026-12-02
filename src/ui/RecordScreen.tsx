@@ -93,6 +93,8 @@ export interface RecordScreenProps<T> {
    * filled-in form is the tab name a third time.
    */
   readonly inShell?: boolean;
+  /** Open the blank "Add" form on arrival — Today's "Add a job" lands here with it. */
+  readonly openBlank?: boolean;
   readonly bulk?: BulkDelete<T>;
   /** Opt-in search: the text a record is matched on. */
   readonly searchText?: (item: T) => string;
@@ -127,6 +129,7 @@ export function RecordScreen<T>({
   renderForm,
   notice,
   inShell = false,
+  openBlank = false,
   bulk,
   searchText,
   filters,
@@ -135,7 +138,7 @@ export function RecordScreen<T>({
 }: RecordScreenProps<T>): ReactNode {
   const { state, reload } = useAsync(load, []);
   // `undefined` = not editing. `null` = adding. A value = editing that record.
-  const [editing, setEditing] = useState<T | null | undefined>(undefined);
+  const [editing, setEditing] = useState<T | null | undefined>(openBlank ? null : undefined);
 
   // Select mode. Keys, so a reload cannot leave a stale record object ticked.
   const [selecting, setSelecting] = useState(false);

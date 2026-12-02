@@ -221,7 +221,9 @@ export function Money(): ReactNode {
         <section key={row.jobId} className={row.isLoss ? 'money-row loss' : 'money-row'}>
           <div className="money-row-head">
             <h3>{row.heading}</h3>
-            <span className="status-pill">{statusLabel(row.status)}</span>
+            <span className={`status-pill${row.status === 'confirmed' ? ' is-confirmed' : ''}`}>
+              {statusLabel(row.status)}
+            </span>
           </div>
 
           <dl className="money-figures">

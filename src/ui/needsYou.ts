@@ -60,17 +60,31 @@ export function needsYou(
     });
   }
 
+  // ONE ITEM PER JOB, not per problem: a breakfast with three dishes missing
+  // portions is one thing to fix on one job, not three items pushing everything
+  // else off the screen. The job leads; its problems follow, all of them.
   const serious = view.anomalies.filter((a) => a.severity === 'critical' || a.severity === 'high');
-  for (const a of serious) {
+  const byJob = new Map<string, typeof serious>();
+  for (const a of serious) byJob.set(a.jobId, [...(byJob.get(a.jobId) ?? []), a]);
+  for (const [jobId, list] of byJob) {
+    const label = view.jobLabels[jobId];
+    const critical = list.some((a) => a.severity === 'critical');
+    const first = list[0];
     out.push({
-      key: `anomaly-${a.jobId}-${a.reason}`,
+      key: `job-${jobId}`,
       tone: 'safety',
-      // Which job, first — a problem he cannot place is a problem he cannot fix.
-      title: view.jobLabels[a.jobId] === undefined ? a.detail : `${view.jobLabels[a.jobId]} — ${a.detail}`,
+      title:
+        list.length === 1 && first !== undefined
+          ? label === undefined
+            ? first.detail
+            : `${label} — ${first.detail}`
+          : `${label ?? 'A job'} — ${list.length} things to fix`,
       why:
-        a.severity === 'critical'
-          ? 'Critical — this would go wrong on the day if left.'
-          : 'Worth fixing before the job.',
+        list.length === 1
+          ? critical
+            ? 'Critical — this would go wrong on the day if left.'
+            : 'Worth fixing before the job.'
+          : list.map((a) => a.detail).join(' · '),
       action: { label: 'Open jobs', to: '/jobs' },
     });
   }

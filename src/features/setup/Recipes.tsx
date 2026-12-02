@@ -161,11 +161,13 @@ export function Recipes(): ReactNode {
           <strong>{r.name}</strong>
           <span className="muted num">
             {[
-              r.course ?? 'no course',
+              r.course === null ? 'No course' : r.course.charAt(0).toUpperCase() + r.course.slice(1),
               r.yieldType === 'batch'
                 ? `${r.portionsPerBatch ?? '?'} per ${r.batchUnit ?? 'batch'}`
                 : 'per person',
-              `${r.components.length} component${r.components.length === 1 ? '' : 's'}`,
+              r.components.length === 0 ? 'no ingredients yet' : null,
+              countOf(r.components.filter((c) => c.kind === 'ingredient').length, 'ingredient'),
+              countOf(r.components.filter((c) => c.kind === 'sub_recipe').length, 'sub-recipe'),
               r.unquantified.length > 0 ? `${r.unquantified.length} unquantified` : null,
             ]
               .filter((x) => x !== null)
@@ -732,4 +734,9 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
       <Field label="Note" value={note} onChange={setNote} multiline />
     </RecordForm>
   );
+}
+
+/** "2 ingredients", "1 sub-recipe" — or nothing when there are none of that kind. */
+function countOf(n: number, noun: string): string | null {
+  return n === 0 ? null : `${n} ${noun}${n === 1 ? '' : 's'}`;
 }

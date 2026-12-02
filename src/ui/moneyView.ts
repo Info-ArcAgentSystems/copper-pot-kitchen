@@ -20,6 +20,7 @@
  */
 
 import { formatMoney } from './form';
+import { readableDate } from './jobLabel';
 import { routeMissing, type Flag } from './gapRouting';
 import type { MarginResult, RangeMoneyResult, RevenueResult } from '../engine/costing';
 import type { Customer, Job, JobId } from '../engine/types';
@@ -78,7 +79,9 @@ function coverage(counted: number, excluded: number, verb: string): string | nul
 }
 
 function headingFor(job: Job, customer: Customer | undefined): string {
-  const parts = [customer?.name, job.serviceDate ?? undefined, job.serviceType ?? undefined]
+  // The date reads as he says it ("Fri 20 Nov"); an unparseable one shows as typed.
+  const when = readableDate(job.serviceDate) ?? job.serviceDate ?? undefined;
+  const parts = [customer?.name, when, job.serviceType ?? undefined]
     .filter((p): p is string => p !== undefined && p !== '');
 
   return parts.length === 0 ? 'Job with no details yet' : parts.join(' · ');

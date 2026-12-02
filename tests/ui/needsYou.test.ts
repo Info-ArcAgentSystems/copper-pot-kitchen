@@ -51,7 +51,7 @@ describe('needsYou', () => {
 
     expect(items.map((i) => i.key)).toEqual([
       'dietary',
-      'anomaly-j1-r',
+      'job-j1',
       'unpriced',
       'uncosted',
       'blocked',
@@ -121,5 +121,21 @@ describe('needsYou and unchecked recipes', () => {
     expect(items[1]?.title).toBe('2 recipes on these jobs haven’t been checked');
     expect(items[1]?.why).toContain('Full Irish, Pancakes');
     expect(items[1]?.action.to).toBe('/library/recipes');
+  });
+});
+
+describe('needsYou groups by job', () => {
+  it('gives one item to a job with several problems, listing them all', () => {
+    const items = needsYou({
+      ...calm,
+      anomalies: [
+        anomaly('high', 'Full Irish: portions not allocated'),
+        anomaly('high', 'Pancakes: portions not allocated'),
+      ],
+      jobLabels: { j1: 'Sun 6 Dec · Breakfast · Tranquility House' },
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]?.title).toBe('Sun 6 Dec · Breakfast · Tranquility House — 2 things to fix');
+    expect(items[0]?.why).toBe('Full Irish: portions not allocated · Pancakes: portions not allocated');
   });
 });

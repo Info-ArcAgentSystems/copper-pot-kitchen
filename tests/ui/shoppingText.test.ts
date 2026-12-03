@@ -56,8 +56,8 @@ describe('the list itself', () => {
   it('names the window, because a list without dates is a list you cannot trust twice', () => {
     const text = shoppingText(withLines(), '2026-08-10', '2026-08-17');
 
-    expect(text).toContain('2026-08-10');
-    expect(text).toContain('2026-08-17');
+    // Dec 2026: written as he reads a date, year kept. Was the ISO pair.
+    expect(text).toContain('Mon 10 Aug – Mon 17 Aug 2026');
   });
 
   it('says so plainly when there is nothing to buy', () => {

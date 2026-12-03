@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildShoppingView } from '../../src/ui/shoppingView';
 import { plainDetail } from '../../src/ui/gapRouting';
+import { purchasesFromTicks } from '../../src/ui/shoppingView';
 import type { OutstandingLine, RequirementGap } from '../../src/engine/shopping';
 import type {
   Ingredient,
@@ -359,5 +360,22 @@ describe('stock never counted is not "0 in stock"', () => {
 
   it('says 0 in stock when he counted and found none', () => {
     expect(working(new Set(['mince']))).toContain('0 kg in stock');
+  });
+});
+
+describe('purchasesFromTicks — a tick is not an uncounted stock entry', () => {
+  it('drops a 0-bought tick (the first tap has no unit) and fills a blank unit', () => {
+    const out = purchasesFromTicks(
+      [
+        { ingredientId: 'mince', qtyBought: { value: 0, unit: '' } },
+        { ingredientId: 'mince', qtyBought: { value: 1.5, unit: '' } },
+        { ingredientId: 'mince', qtyBought: { value: 2, unit: 'g' } },
+      ],
+      [ingredient()],
+    );
+    expect(out).toEqual([
+      { ingredientId: 'mince', qty: { value: 1.5, unit: 'kg' } },
+      { ingredientId: 'mince', qty: { value: 2, unit: 'g' } },
+    ]);
   });
 });

@@ -988,7 +988,6 @@ fieldset.units legend {
 .scan-need {
   background: var(--card);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--text-muted);
   border-radius: var(--radius);
   padding: var(--space-3) var(--space-4);
 }
@@ -1231,8 +1230,9 @@ button.link {
 .unresolved-block,
 .warn {
   padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--warn-border);
+  /* One even border, no thick coloured side stripe — that stripe is the
+     generic template look. The tint and the amber heading carry the category. */
+  border: 1px solid var(--warn-border);
   border-radius: var(--radius);
   background: var(--warn-bg);
   color: var(--text);
@@ -1622,7 +1622,7 @@ button.link {
 /* A loss is marked, but not alarmed. Selling one job at a loss is a decision he
    may have made deliberately; the screen reports it rather than scolding. */
 .money-row.loss {
-  border-left: 4px solid var(--warn);
+  border: 1px solid var(--warn-border);
 }
 
 /* Three figures as equal cells, side by side — each its own small stat, so the

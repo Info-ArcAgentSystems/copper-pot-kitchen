@@ -353,7 +353,18 @@ describe('the warning is its own signal, distinct from the accent', () => {
     const block = /\.unresolved-block,\s*\.warn\s*\{([^}]*)\}/.exec(allCss)?.[1] ?? '';
 
     expect(block).toMatch(/background:\s*var\(--warn-bg\)/);
-    expect(block).toMatch(/border-left:[^;]*var\(--warn-border\)/);
+    // Dec 2026, by the owner's call: the edge is an even 1px warn border all
+    // round. It used to be a 3px left stripe — the generic template look.
+    expect(block).toMatch(/border:[^;]*var\(--warn-border\)/);
+  });
+
+  it('NO SIDE STRIPES anywhere — a thick one-sided border is the template look we removed', () => {
+    // A box that wants attention gets an even border and a tint, never a
+    // coloured bar down one side. A 1px one-sided rule is a divider (the
+    // sidebar's edge) and is fine; 2px or more on one side is a stripe.
+    expect(allCss).not.toMatch(
+      /border-(left|right|inline-start|inline-end)\s*:\s*([2-9]|\d{2,})px/,
+    );
   });
 
   it('KEEPS THE BODY TEXT IN NORMAL INK', () => {

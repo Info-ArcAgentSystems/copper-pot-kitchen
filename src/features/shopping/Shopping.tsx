@@ -24,7 +24,7 @@ import {
   supplierRepository,
 } from '../../data/repositories';
 import { requirementsForRange, outstandingShopping } from '../../engine/shopping';
-import { buildShoppingView, shoppingText } from '../../ui/shoppingView';
+import { buildShoppingView, purchasesFromTicks, shoppingText } from '../../ui/shoppingView';
 import { EmptyState } from '../../ui/EmptyState';
 import { useAsync } from '../../ui/useAsync';
 import { Screen } from '../../ui/Screen';
@@ -151,10 +151,7 @@ export function Shopping({ range }: { range?: DateRange }): ReactNode {
 
     // What he has already bought is subtracted by the ENGINE, not here. The ticks
     // are an input to the cascade, not an edit to its output.
-    const purchased = tickList.map((t) => ({
-      ingredientId: t.ingredientId,
-      qty: t.qtyBought,
-    }));
+    const purchased = purchasesFromTicks(tickList, ingredientList);
 
     const outstanding = outstandingShopping(
       requirements.lines,

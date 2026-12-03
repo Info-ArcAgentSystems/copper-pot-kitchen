@@ -16,6 +16,7 @@
  *     one screen where he acts on it.
  */
 
+import { readableDate } from './jobLabel';
 import { routeGaps, type CheckYourself, type Flag } from './gapRouting';
 import type { OutstandingLine, RequirementGap } from '../engine/shopping';
 import type { Ingredient, IngredientId, StockQuantity, Supplier } from '../engine/types';
@@ -122,7 +123,10 @@ export function buildShoppingView(
     group.push({
       ingredientId: line.ingredientId,
       name: line.name,
-      buy: line.packs === null || pack === null ? null : `${line.packs.packs} × ${pack.size} ${pack.unit}`,
+      buy:
+        line.packs === null || pack === null
+          ? null
+          : `${line.packs.packs} × ${pack.size} ${pack.unit}`,
       outstanding: qty(line.outstanding),
       workings: [
         `need ${qty(line.required)}`,
@@ -175,7 +179,10 @@ export function buildShoppingView(
  * days later is only usable if it says what it was for.
  */
 export function shoppingText(view: ShoppingView, from: string, to: string): string {
-  const out: string[] = [`Shopping — ${from} to ${to}`, ''];
+  const say = (d: string): string => readableDate(d) ?? d;
+  // The year stays: a list without dates is a list you cannot trust twice.
+  const year = /^\d{4}/.test(to) ? ` ${to.slice(0, 4)}` : '';
+  const out: string[] = [`Shopping — ${say(from)} – ${say(to)}${year}`, ''];
 
   if (view.nothingToBuy) {
     out.push('Nothing to buy — everything needed is already in stock.', '');
@@ -210,3 +217,38 @@ export function shoppingText(view: ShoppingView, from: string, to: string): stri
 }
 
 export type { CheckYourself, Flag };
+
+/**
+ * Ticks → the engine's "already bought" input.
+ *
+ * A tick is mostly a DONE flag: tapping the circle records 0 bought, and the
+ * first tap on a line has no unit yet (the column is nullable). Fed straight in,
+ * that 0-in-"" could not be converted, so the engine set it aside and the screen
+ * warned "1 stock entry not counted" for something that was never a count.
+ *
+ * Exact, not a guess: a 0 adds nothing whatever its unit, so 0-quantity rows are
+ * left out; a blank unit falls back to the ingredient's own stock unit, as the
+ * row mapper always said it would ("at the point of use"). Any real quantity in
+ * a real unit goes through untouched — and if THAT will not convert, the warning
+ * still shows, as it should.
+ */
+export function purchasesFromTicks(
+  ticks: readonly {
+    readonly ingredientId: string;
+    readonly qtyBought: { readonly value: number; readonly unit: string };
+  }[],
+  ingredients: readonly Ingredient[],
+): { ingredientId: Ingredient['id']; qty: { value: number; unit: Ingredient['stockUnit'] } }[] {
+  const stockUnitOf = new Map(ingredients.map((i) => [i.id as string, i.stockUnit]));
+  return ticks
+    .filter((t) => t.qtyBought.value !== 0)
+    .map((t) => ({
+      ingredientId: t.ingredientId as Ingredient['id'],
+      qty: {
+        value: t.qtyBought.value,
+        unit: (t.qtyBought.unit !== ''
+          ? t.qtyBought.unit
+          : (stockUnitOf.get(t.ingredientId) ?? '')) as Ingredient['stockUnit'],
+      },
+    }));
+}

@@ -9,6 +9,7 @@
  * it ever writes anything but its own tick.
  */
 
+import { readableDate } from '../../ui/jobLabel';
 import { useMemo, useState, type ReactNode } from 'react';
 import { supabaseDb } from '../../data/client';
 import {
@@ -231,7 +232,7 @@ export function Prep({ range }: { range?: DateRange }): ReactNode {
       {view?.days.map((day) => (
         <section key={day.prepDate} className="prep-day">
           <h2>
-            {day.prepDate}
+            {readableDate(day.prepDate) ?? day.prepDate}
             {day.isToday && <span className="today"> today</span>}
           </h2>
 

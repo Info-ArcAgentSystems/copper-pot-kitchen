@@ -37,7 +37,8 @@ import { SourceNotice } from '../../ui/SourceNotice';
 import { sourceState, type DataSource } from '../../ui/sourceState';
 import { useAsync, type AsyncState } from '../../ui/useAsync';
 import { formatMoney, moneyValue, parseCount, parseMoney, parseText, textValue } from '../../ui/form';
-import { menuFor, menuToSave, serviceTypeFromMenus } from '../../engine/menus';
+import { menuFor, menuToSave, serviceTypeFromMenus, serviceTypeKey } from '../../engine/menus';
+import { distinctNames } from '../../ui/suggestions';
 import { SaveAsMenu } from '../setup/SaveAsMenu';
 import { jobRevenue } from '../../engine/costing';
 import { portionsDerivable } from '../../engine/rules';
@@ -93,6 +94,9 @@ const STATUS_LABEL: Record<JobStatus, string> = {
 };
 
 const DONE: ReadonlySet<JobStatus> = new Set(['delivered', 'invoiced', 'paid']);
+
+/** The service-type select value that opens the text box. Never a real type: no letters or digits. */
+const OTHER_TYPE = '—other—';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -407,6 +411,7 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
     textValue(job?.serviceTime === undefined || job.serviceTime === null ? null : job.serviceTime.slice(0, 5)),
   );
   const [serviceType, setServiceType] = useState(textValue(job?.serviceType ?? null));
+  const [typeIsOther, setTypeIsOther] = useState(false);
   /** What "Save as your menu" said, kept after the offer itself goes. */
   const [menuNote, setMenuNote] = useState<string | null>(null);
   const [guests, setGuests] = useState(job?.guests === null || job === null ? '' : String(job.guests));
@@ -574,6 +579,25 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
       : undefined;
   const rateList = rates.state.status === 'ready' ? rates.state.data : [];
 
+  /*
+   * SERVICE TYPE IS PICKED, NOT TYPED — the way a customer's client group is.
+   * The type is what the rate is looked up by, so a typo ("Brekfast") is a job
+   * that silently never prices. The choices are the types his rate card and
+   * saved menus already name; "Something else…" opens the text box for a type
+   * that is new, and says plainly it will not be priced until the rate card
+   * has it. A stored spelling that differs only in dots or case ("B.B.Q") shows
+   * as its match and is NOT rewritten unless he picks — the choice is his.
+   */
+  const knownTypes = distinctNames(
+    rateList.map((r) => r.serviceType),
+    menus.state.status === 'ready' ? menus.state.data.map((m) => m.serviceType) : [],
+  );
+  const typeKey = serviceTypeKey(serviceType.trim());
+  const matchedType = knownTypes.find((t) => serviceTypeKey(t) === typeKey);
+  const typeChoice =
+    typeKey === '' && !typeIsOther ? '' : matchedType !== undefined ? matchedType : OTHER_TYPE;
+  const onRateCard = rateList.some((r) => serviceTypeKey(r.serviceType) === typeKey);
+
   // Rule 11: the computed figure stays visible beside an override, so he can see
   // what he is overriding rather than replacing a number he cannot check.
   const computed = jobRevenue({ ...draft(), pricing: { kind: 'rate_card' } }, customer, rateList);
@@ -635,12 +659,41 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
 
       <Field label="Service date" value={serviceDate} onChange={setServiceDate} type="date" />
       <Field label="Service time" value={serviceTime} onChange={setServiceTime} placeholder="18:00" numeric />
-      <Field
+      <ChoiceField
         label="Service type"
-        value={serviceType}
-        onChange={setServiceType}
-        hint="Found on the rate card ignoring capitals, dots and spaces — “B.B.Q” gets a “BBQ” rate."
+        value={typeChoice}
+        options={[
+          { value: '', label: 'No service type yet' },
+          ...knownTypes.map((t) => ({ value: t, label: t })),
+          { value: OTHER_TYPE, label: 'Something else…' },
+        ]}
+        onChange={(v) => {
+          setTypeIsOther(v === OTHER_TYPE);
+          if (v === OTHER_TYPE) {
+            if (matchedType !== undefined) setServiceType('');
+          } else {
+            // A matched spelling he did not change stays as stored.
+            if (v !== matchedType) setServiceType(v);
+          }
+        }}
+        hint={
+          knownTypes.length === 0
+            ? 'No service types yet — add rates under Setup → Rate card, or pick Something else… to type one.'
+            : 'From your rate card and saved menus. Something else… types a new one.'
+        }
       />
+      {typeChoice === OTHER_TYPE && (
+        <Field
+          label="New service type"
+          value={serviceType}
+          onChange={setServiceType}
+          hint={
+            serviceType.trim() !== '' && !onRateCard
+              ? 'Not on the rate card, so this job will not be priced until a rate for it is added.'
+              : undefined
+          }
+        />
+      )}
 
       {/* Dishes chosen, no service type: offered from his saved menus only,
           when the dishes fit exactly one. Never filled in — it sets the price. */}

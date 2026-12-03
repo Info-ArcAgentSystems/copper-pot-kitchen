@@ -360,6 +360,17 @@ export function AskSous({
                 <>
                   <p className="sous-lead">{exchange.answer.lead}</p>
 
+                  {exchange.answer.figures !== undefined && (
+                    <dl className="sous-figures num">
+                      {exchange.answer.figures.map((f) => (
+                        <div key={f.label}>
+                          <dt>{f.label}</dt>
+                          <dd>{f.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+
                   {exchange.answer.detail.length > 0 && (
                     <ul className="sous-detail num">
                       {exchange.answer.detail.map((d) => (
@@ -369,7 +380,7 @@ export function AskSous({
                   )}
 
                   {exchange.answer.flags.length > 0 && (
-                    <ul className="unresolved-block">
+                    <ul className="unresolved-block sous-flags">
                       {exchange.answer.flags.map((flagText) => (
                         <li key={flagText}>{flagText}</li>
                       ))}

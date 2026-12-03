@@ -253,11 +253,17 @@ describe('money reads as a sentence, with nulls intact', () => {
       },
     }) as ToolResult;
 
-  it('leads with the figures', () => {
+  // Dec 2026: the figures moved from the lead sentence into a label → value
+  // table (the lead says how many jobs and when). Same invariants, new home.
+  const fig = (a: ReturnType<typeof renderAnswer>, label: string): string | undefined =>
+    a.figures?.find((f) => f.label === label)?.value;
+
+  it('shows the figures, and says which dates and how many jobs', () => {
     const answer = renderAnswer(money(), data);
 
-    expect(answer.lead).toContain('€900.00');
-    expect(answer.lead).toContain('€27.00');
+    expect(answer.lead).toBe('2 jobs between Sat 1 Aug and Mon 31 Aug.');
+    expect(fig(answer, 'Revenue')).toBe('€900.00');
+    expect(fig(answer, 'Food cost')).toBe('€27.00');
   });
 
   it('RULE 8: an unknown reads as words, never €0.00', () => {
@@ -266,16 +272,20 @@ describe('money reads as a sentence, with nulls intact', () => {
       data,
     );
 
-    expect(answer.lead).toContain('not known');
-    expect(answer.lead).not.toContain('€0.00');
+    expect(fig(answer, 'Revenue')).toBe('not known yet');
+    expect(fig(answer, 'Margin')).toBe('not known yet');
+    expect(JSON.stringify(answer)).not.toContain('€0.00');
   });
 
-  it('an unknown figure still reads as a sentence', () => {
+  it('names what is missing and where to fix it', () => {
     const answer = renderAnswer(
-      money({ revenue: { total: null, priced: 0, unpriced: 1 }, foodCost: { total: null, costed: 0, uncosted: 1 } }),
+      money({
+        revenue: { total: null, priced: 0, unpriced: 1 },
+        missing: [{ reason: 'unpriced_ingredient', detail: 'Egg has no price per pack' }],
+      }),
       data,
     );
-    expect(answer.lead).toMatch(/^Revenue not known yet, food cost not known yet between /);
+    expect(answer.flags).toContain('Egg has no price per pack — fix in Library → Ingredients');
   });
 
   it('no jobs in the dates is said plainly, not as unknown money', () => {

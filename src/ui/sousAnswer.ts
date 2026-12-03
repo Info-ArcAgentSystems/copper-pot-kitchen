@@ -19,7 +19,7 @@
 
 import { formatMoney } from './form';
 import { jobLabel, readableDate } from './jobLabel';
-import { routeGaps } from './gapRouting';
+import { routeGaps, routeMissing } from './gapRouting';
 import { buildPrepView } from './prepView';
 import { buildShoppingView } from './shoppingView';
 import type { HowMuch, SousData, ToolResult } from '../sous/tools';
@@ -36,6 +36,11 @@ export interface Answer {
   readonly detail: readonly string[];
   /** Something he has to act on: a gap, an ambiguity, a missing record. */
   readonly flags: readonly string[];
+  /**
+   * Label → value pairs shown as a small table under the lead ("Revenue · €900.00").
+   * Values arrive formatted, like everything else here; an unknown is words.
+   */
+  readonly figures?: readonly { readonly label: string; readonly value: string }[];
 }
 
 /** Reads as a date a person would say, without inventing a locale format. */
@@ -224,7 +229,7 @@ export function renderAnswer(result: ToolResult, data: SousData): Answer {
       return {
         lead: `${view.days.length} prep ${plural(view.days.length, 'day', 'days')} ${range(result.value.from, result.value.to)}.`,
         detail: view.days.flatMap((d) =>
-          d.lines.map((l) => `${d.prepDate}: ${l.batchLabel ?? `${l.portions} portions`} of ${l.recipeName}`),
+          d.lines.map((l) => `${day(d.prepDate)}: ${l.batchLabel ?? `${l.portions} portions`} of ${l.recipeName}`),
         ),
         flags: view.needsFixing.map((f) => `${f.label} — fix in ${f.where}`),
       };
@@ -240,25 +245,34 @@ export function renderAnswer(result: ToolResult, data: SousData): Answer {
         return { lead: `No jobs ${when}, so there is nothing to report.`, detail: [], flags: [] };
       }
 
+      // What is missing, NAMED — the same routed list the Money screen shows,
+      // with where to fix each. Counts alone ("1 job could not be priced") told
+      // him something was wrong and nothing about what.
+      const routed = routeMissing(t.missing);
+      const named = [
+        ...routed.needsFixing.map((f) => `${f.label} — fix in ${f.where}`),
+        ...routed.checkYourself.map((c) => `${c.label} — check it yourself`),
+      ];
+      const counted = [
+        ...(t.revenue.unpriced > 0
+          ? [`${t.revenue.unpriced} ${plural(t.revenue.unpriced, 'job', 'jobs')} could not be priced, so the total does not cover ${plural(t.revenue.unpriced, 'it', 'them')}.`]
+          : []),
+        ...(t.foodCost.uncosted > 0
+          ? [`${t.foodCost.uncosted} ${plural(t.foodCost.uncosted, 'job', 'jobs')} could not be costed.`]
+          : []),
+      ];
+
       return {
-        // Labelled clauses, so an unknown reads as a sentence: "Revenue not known
-        // yet, food cost €27.00…". The old "€X in, €Y on food" pattern became
-        // "Revenue not known in, food cost not known on food" the moment either
-        // figure was null.
-        lead: `Revenue ${formatMoney(t.revenue.total, 'not known yet')}, food cost ${formatMoney(t.foodCost.total, 'not known yet')} ${when}.`,
-        detail: [
-          `Margin: ${formatMoney(t.margin.total, 'not known yet')}.`,
-          `${t.jobs} ${plural(t.jobs, 'job', 'jobs')} in those dates.`,
+        lead: `${t.jobs} ${plural(t.jobs, 'job', 'jobs')} ${when}.`,
+        figures: [
+          { label: 'Revenue', value: formatMoney(t.revenue.total, 'not known yet') },
+          { label: 'Food cost', value: formatMoney(t.foodCost.total, 'not known yet') },
+          { label: 'Margin', value: formatMoney(t.margin.total, 'not known yet') },
         ],
-        // Rule 11 surfacing: a subtotal that does not cover everything says so.
-        flags: [
-          ...(t.revenue.unpriced > 0
-            ? [`${t.revenue.unpriced} ${plural(t.revenue.unpriced, 'job', 'jobs')} could not be priced, so the total does not cover ${plural(t.revenue.unpriced, 'it', 'them')}.`]
-            : []),
-          ...(t.foodCost.uncosted > 0
-            ? [`${t.foodCost.uncosted} ${plural(t.foodCost.uncosted, 'job', 'jobs')} could not be costed.`]
-            : []),
-        ],
+        detail: [],
+        // Rule 11 surfacing: a subtotal that does not cover everything says so —
+        // by name when the engine can say why, by count otherwise.
+        flags: named.length > 0 ? named : counted,
       };
     }
 
@@ -267,7 +281,7 @@ export function renderAnswer(result: ToolResult, data: SousData): Answer {
       if (job === null) return { lead: 'I could not find that job.', detail: [], flags: [] };
 
       return {
-        lead: `Packing for ${job.serviceType ?? 'that job'} on ${job.serviceDate ?? 'an unset date'}.`,
+        lead: `Packing for ${job.serviceType ?? 'that job'} on ${job.serviceDate === null ? 'an unset date' : day(job.serviceDate)}.`,
         detail: [
           ...result.value.dishes.map(
             (d) => `${d.portions === null ? 'portions not set' : `${d.portions}`} — dish`,

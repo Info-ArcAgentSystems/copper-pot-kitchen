@@ -18,6 +18,7 @@
  * make every tick appear to do nothing at all.
  */
 
+import { readableDate } from './jobLabel';
 import { applyBuffetSplit } from '../engine/rules';
 import { routeGaps, type CheckYourself, type Flag } from './gapRouting';
 import type { RequirementGap } from '../engine/shopping';
@@ -74,7 +75,10 @@ export interface PackingView {
 }
 
 function headingFor(job: Job, customer: Customer | undefined): string {
-  const parts = [customer?.name, job.serviceDate ?? undefined, job.serviceTime ?? undefined, job.serviceType ?? undefined]
+  // Read as he says it: "Sat 5 Dec · 10:00", not "2026-12-05 · 10:00:00".
+  const when = readableDate(job.serviceDate) ?? job.serviceDate ?? undefined;
+  const time = job.serviceTime === null ? undefined : job.serviceTime.slice(0, 5);
+  const parts = [customer?.name, when, time, job.serviceType ?? undefined]
     .filter((p): p is string => p !== undefined && p !== '');
 
   return parts.length === 0 ? 'Job with no details yet' : parts.join(' · ');

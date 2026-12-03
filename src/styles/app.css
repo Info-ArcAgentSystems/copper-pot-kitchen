@@ -4287,3 +4287,28 @@ body:has(.bulk-bar) .sous-bubble {
   display: block;
   padding-left: calc(28px + var(--space-3));
 }
+
+/* Record rows are buttons, and buttons do not wrap — so a long meta line ran
+   off the card on a phone. The body wraps like text. */
+.record-body {
+  white-space: normal;
+}
+
+/* Date presets: the short wording until there is room for four full labels.
+   At 440px "Next 30 days · Custom…" ran off the edge. */
+@media (max-width: 559px) {
+  .date-presets button:has(> .seg-short) > .seg-long {
+    display: none;
+  }
+  .date-presets .seg-short {
+    display: inline;
+  }
+}
+
+/* Three money tiles on a two-column phone grid left Margin alone with a hole
+   beside it. The odd one out takes the full row. */
+@media (max-width: 719px) {
+  .stats.stats-3 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}

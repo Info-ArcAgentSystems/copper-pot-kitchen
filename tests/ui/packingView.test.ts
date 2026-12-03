@@ -299,7 +299,8 @@ describe('job headings', () => {
   it('names the customer, the date and the service', () => {
     const { jobs } = view();
     expect(jobs[0]?.heading).toContain('Nolan');
-    expect(jobs[0]?.heading).toContain('2026-08-18');
+    // Dec 2026: written as he reads a date (was the ISO form).
+    expect(jobs[0]?.heading).toContain('Tue 18 Aug');
   });
 
   it('orders jobs by what leaves first', () => {

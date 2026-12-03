@@ -590,6 +590,11 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
               label={line.kind === 'ingredient' ? 'Ingredient' : 'Sub-recipe'}
               value={line.target}
               options={targetOptions(line.kind)}
+              hint={
+                line.kind === 'ingredient' && line.target === ''
+                  ? 'Not in the list? Ingredients are added under Library → Ingredients — save this recipe first, add it there, then come back and pick it.'
+                  : undefined
+              }
               onChange={(v) => {
                 const found = targetOptions(line.kind).find((o) => o.value === v);
                 patchLine(line.key, { target: v, displayName: found?.label ?? '' });

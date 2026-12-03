@@ -619,12 +619,18 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
         value={customerId}
         options={nameOptions(customers.state, 'No customer')}
         onChange={setCustomerId}
+        hint={
+          customerId === ''
+            ? 'The job is listed by its service type and customer. Not in the list? Add customers under Setup → Customers.'
+            : undefined
+        }
       />
       <ChoiceField
         label="Property"
         value={propertyId}
         options={nameOptions(properties.state, 'No property')}
         onChange={setPropertyId}
+        hint={propertyId === '' ? 'Not in the list? Add properties under Setup → Properties.' : undefined}
       />
 
       <Field label="Service date" value={serviceDate} onChange={setServiceDate} type="date" />

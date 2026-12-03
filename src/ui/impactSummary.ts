@@ -111,3 +111,18 @@ export function hasImpact(impact: ImpactResult): boolean {
     impact.gapsResolved.length > 0
   );
 }
+
+/**
+ * A gap as he should read it. The engine names each gap "reason: detail" — the
+ * reason is a code ("no_portions") that keys the before/after diff, not words
+ * for a person. The detail already says what is wrong; where the fix is on the
+ * same form, say where.
+ */
+export function gapText(gap: string): string {
+  const match = /^([a-z_]+):\s*(.*)$/s.exec(gap);
+  if (match === null) return gap;
+  const [, reason, detail] = match;
+  return reason === 'no_portions'
+    ? `${detail ?? ''} — type its portions on the menu line`
+    : (detail ?? gap);
+}

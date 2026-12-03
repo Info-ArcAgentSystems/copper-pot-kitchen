@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import { changeImpact, type JobChanges } from '../../engine/impact';
 import {
   explainNoFoodChange,
+  gapText,
   hasImpact,
   moneyLine,
   quantityLines,
@@ -121,7 +122,7 @@ export function ImpactPreview({
           <p className="warn-label">This change leaves something unresolved</p>
           <ul>
             {impact.gapsIntroduced.map((gap) => (
-              <li key={gap}>{gap}</li>
+              <li key={gap}>{gapText(gap)}</li>
             ))}
           </ul>
         </div>
@@ -132,7 +133,7 @@ export function ImpactPreview({
           <p className="muted">This change clears:</p>
           <ul className="muted">
             {impact.gapsResolved.map((gap) => (
-              <li key={gap}>{gap}</li>
+              <li key={gap}>{gapText(gap)}</li>
             ))}
           </ul>
         </div>

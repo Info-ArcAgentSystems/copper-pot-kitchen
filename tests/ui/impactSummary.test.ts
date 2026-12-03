@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   explainNoFoodChange,
+  gapText,
   hasImpact,
   moneyLine,
   quantityLines,
@@ -164,5 +165,15 @@ describe('hasImpact', () => {
     // Adding a dish with an unquantified component should be visible BEFORE
     // saving, not discovered on the shopping list afterwards.
     expect(hasImpact(impact({ gapsIntroduced: ['unquantified: seasoning'] }))).toBe(true);
+  });
+});
+
+describe('gapText — no internal codes on screen', () => {
+  it('drops the reason code and says where the portions fix is', () => {
+    expect(gapText('no_portions: Full Irish: portions not allocated')).toBe(
+      'Full Irish: portions not allocated — type its portions on the menu line',
+    );
+    expect(gapText('no_menu: no dishes on the menu yet')).toBe('no dishes on the menu yet');
+    expect(gapText('plain words')).toBe('plain words');
   });
 });

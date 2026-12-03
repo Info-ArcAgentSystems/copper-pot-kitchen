@@ -39,6 +39,7 @@ import { useAsync } from '../../ui/useAsync';
 import { Screen } from '../../ui/Screen';
 import { SourceNotice } from '../../ui/SourceNotice';
 import { sourceState, type DataSource } from '../../ui/sourceState';
+import { gapText } from '../../ui/impactSummary';
 import { supabaseClient } from '../../data/client';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -515,7 +516,7 @@ function ProposalView({
           <p className="unresolved">This change leaves something unresolved</p>
           <ul>
             {proposal.impact.gapsIntroduced.map((g) => (
-              <li key={g}>{g}</li>
+              <li key={g}>{gapText(g)}</li>
             ))}
           </ul>
         </div>

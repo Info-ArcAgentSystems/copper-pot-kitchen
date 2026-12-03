@@ -39,8 +39,11 @@ export function quantityLines(impact: ImpactResult): SummaryLine[] {
     } else if (batch.portions.delta !== 0) {
       lines.push({
         label: `${batch.recipeName} — portions`,
-        before: trimNumber(batch.portions.before),
-        after: trimNumber(batch.portions.after),
+        // Zero here means the dish is not in the plan at all (no portions set,
+        // so it is left out) — not "make none". Say that, rather than a 0 that
+        // reads like a number he chose.
+        before: batch.portions.before === 0 ? 'not planned' : trimNumber(batch.portions.before),
+        after: batch.portions.after === 0 ? 'left out' : trimNumber(batch.portions.after),
         direction: direction(batch.portions.before, batch.portions.after),
       });
     }

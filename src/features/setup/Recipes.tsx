@@ -289,6 +289,8 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
   const [batchError, setBatchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Lines with an amount but no unit — refused at save, see below. */
+  const [unitMissing, setUnitMissing] = useState<ReadonlySet<string>>(new Set());
 
   const kitchenId =
     state.status === 'ready' ? (state.membership.kitchenId as KitchenId) : ('' as KitchenId);
@@ -303,9 +305,21 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
       isBatch && parseCount(portionsPerBatch).value === null
         ? 'A batch recipe needs its portions per batch, or it cannot be scaled'
         : null;
+    // "2" of what? A quantity with no unit cannot be converted to anything, so
+    // the line is silently left off shopping and cost. Refuse it here, where the
+    // fix is, instead of reporting it later on another screen.
+    const noUnit = new Set(
+      lines
+        .filter(
+          (l) =>
+            l.kind === 'ingredient' && l.target !== '' && l.qty.trim() !== '' && l.unit.trim() === '',
+        )
+        .map((l) => l.key),
+    );
     setNameError(n);
     setBatchError(b);
-    if (n !== null || b !== null) return;
+    setUnitMissing(noUnit);
+    if (n !== null || b !== null || noUnit.size > 0) return;
 
     setSaving(true);
     setError(null);
@@ -617,8 +631,32 @@ function RecipeForm({ recipe, done }: { recipe: Recipe | null; done: (said?: str
                 label="Unit"
                 value={line.unit}
                 onChange={(v) => patchLine(line.key, { unit: v })}
+                error={
+                  unitMissing.has(line.key) && line.unit.trim() === ''
+                    ? 'A quantity needs its unit — each, g, ml… Without one this line is left off shopping and cost.'
+                    : null
+                }
               />
             )}
+            {line.kind === 'ingredient' &&
+              line.unit.trim() === '' &&
+              (() => {
+                // Offered, never filled in: the unit the ingredient record says
+                // recipes count it in. One tap, and only if he taps it.
+                const known =
+                  ingredients.state.status === 'ready'
+                    ? ingredients.state.data.find((i) => i.id === line.target)?.recipeUnit
+                    : undefined;
+                return known === undefined || known === null ? null : (
+                  <button
+                    type="button"
+                    className="sm"
+                    onClick={() => patchLine(line.key, { unit: known })}
+                  >
+                    Use “{known}”
+                  </button>
+                );
+              })()}
             <button
               className="sm"
               type="button"

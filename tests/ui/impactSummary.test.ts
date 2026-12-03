@@ -177,3 +177,30 @@ describe('gapText — no internal codes on screen', () => {
     expect(gapText('plain words')).toBe('plain words');
   });
 });
+
+describe('quantityLines — a dish dropping out of the plan is not "0"', () => {
+  it('says left out / not planned instead of 0 portions', () => {
+    const base = {
+      ingredients: [],
+      revenue: null,
+      foodCost: null,
+      gapsIntroduced: [],
+      gapsResolved: [],
+    };
+    const line = (before: number, after: number) =>
+      quantityLines({
+        ...base,
+        batches: [
+          {
+            recipeId: 'r' as never,
+            recipeName: 'Full Irish',
+            prepDate: '2026-12-05' as never,
+            portions: { before, after, delta: after - before },
+            batches: null,
+          },
+        ],
+      } as never)[0];
+    expect(line(10, 0)).toMatchObject({ before: '10', after: 'left out' });
+    expect(line(0, 10)).toMatchObject({ before: 'not planned', after: '10' });
+  });
+});

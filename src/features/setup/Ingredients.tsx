@@ -39,6 +39,7 @@ import {
   parseQuantity,
   parseText,
   requireText,
+  notAUnitError,
   textValue,
 } from '../../ui/form';
 import { useKitchen } from '../../auth/kitchenState';
@@ -243,6 +244,8 @@ export function IngredientForm({
 
   const [nameError, setNameError] = useState<string | null>(null);
   const [stockError, setStockError] = useState<string | null>(null);
+  const [recipeUnitError, setRecipeUnitError] = useState<string | null>(null);
+  const [packUnitError, setPackUnitError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -255,9 +258,14 @@ export function IngredientForm({
 
   const save = async (): Promise<void> => {
     const n = requireText(name, 'Name');
-    const s = requireText(stockUnit, 'Stock unit');
+    const s = requireText(stockUnit, 'Stock unit') ?? notAUnitError(stockUnit);
+    const ru = notAUnitError(recipeUnit);
+    const pu = notAUnitError(packUnit);
     setNameError(n);
     setStockError(s);
+    setRecipeUnitError(ru);
+    setPackUnitError(pu);
+    if (ru !== null || pu !== null) return;
     // A half-filled pack BLOCKS the save. It used to be discarded: the value was
     // read and the error beside it thrown away, so the pack silently became null
     // while the figure stayed on screen looking saved.
@@ -391,6 +399,7 @@ export function IngredientForm({
           label="Recipe unit"
           value={recipeUnit}
           onChange={setRecipeUnit}
+          error={recipeUnitError}
           hint="What a recipe line says: g, ml, each."
         />
       </fieldset>
@@ -464,7 +473,7 @@ export function IngredientForm({
           label="Pack unit"
           value={packUnit}
           onChange={setPackUnit}
-          error={packParse.kind === 'error' ? packParse.unitError : null}
+          error={packParse.kind === 'error' ? packParse.unitError : packUnitError}
         />
 
         {packHint !== null && packSize.trim() === '' && packUnit.trim() === '' && (

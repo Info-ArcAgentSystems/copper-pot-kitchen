@@ -15,6 +15,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { buildShoppingView } from '../../src/ui/shoppingView';
+import { plainDetail } from '../../src/ui/gapRouting';
 import type { OutstandingLine, RequirementGap } from '../../src/engine/shopping';
 import type {
   Ingredient,
@@ -330,5 +331,14 @@ describe('needs fixing — something is absent from the records', () => {
     ]);
 
     expect(needsFixing).toHaveLength(1);
+  });
+});
+
+describe('plainDetail — no engine reason codes on screen', () => {
+  it('drops the code, keeps the words', () => {
+    expect(plainDetail('Egg: unknown_unit — stock unit "12" is not a known unit')).toBe(
+      'Egg: stock unit "12" is not a known unit',
+    );
+    expect(plainDetail('Egg: quantity has no unit')).toBe('Egg: quantity has no unit');
   });
 });

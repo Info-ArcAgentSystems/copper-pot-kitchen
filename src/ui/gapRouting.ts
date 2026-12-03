@@ -87,11 +87,11 @@ export function routeGaps(gaps: readonly RequirementGap[]): RoutedGaps {
 
     if (destination === 'check') {
       checkYourself.push({
-        label: gap.detail,
+        label: plainDetail(gap.detail),
         why: 'No quantity is recorded for this, so it cannot be worked out. Judge it yourself.',
       });
     } else {
-      needsFixing.push({ label: gap.detail, where: destination });
+      needsFixing.push({ label: plainDetail(gap.detail), where: destination });
     }
   }
 
@@ -155,13 +155,23 @@ export function routeMissing(missing: readonly MissingInput[]): RoutedGaps {
 
     if (destination === 'check') {
       checkYourself.push({
-        label: item.detail,
+        label: plainDetail(item.detail),
         why: 'No quantity is recorded for this, so it cannot be costed. Judge it yourself.',
       });
     } else {
-      needsFixing.push({ label: item.detail, where: destination });
+      needsFixing.push({ label: plainDetail(item.detail), where: destination });
     }
   }
 
   return { checkYourself, needsFixing };
+}
+
+/**
+ * The engine's conversion details carry the reason code for the record
+ * ("Egg: unknown_unit — stock unit \"12\" is not a known unit"). The code is for
+ * tests and logs; on screen he gets the words after it. Display only — the
+ * engine's detail is unchanged.
+ */
+export function plainDetail(detail: string): string {
+  return detail.replace(/: [a-z]+(?:_[a-z]+)+ — /, ': ');
 }

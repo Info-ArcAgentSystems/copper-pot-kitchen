@@ -242,3 +242,16 @@ export function deleteWarning(
 
   return `${list} refer to this ${what}. Deleting it will leave them with no ${what}.`;
 }
+
+/**
+ * A unit box holding only a number ("12") is a pack size in the wrong place —
+ * nothing converts to or from "12", so every quantity of that ingredient goes
+ * unresolved. Refused at save, where the mistake is, not reported later on the
+ * shopping list. Null when fine (including blank — blank is checked elsewhere).
+ */
+export function notAUnitError(text: string): string | null {
+  const t = text.trim();
+  return t !== '' && !/[a-z]/i.test(t)
+    ? 'That is a number, not a unit — use each, g, kg, ml, L, jar… A pack size goes under How you buy it.'
+    : null;
+}

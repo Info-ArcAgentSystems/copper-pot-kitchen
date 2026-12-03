@@ -15,6 +15,7 @@ import {
   deleteWarning,
   formatMoney,
   moneyValue,
+  notAUnitError,
   parseCount,
   parseMoney,
   parseText,
@@ -211,5 +212,15 @@ describe('formatMoney groups thousands (display only)', () => {
     expect(formatMoney(104000 as Cents)).toBe('€1,040.00');
     expect(formatMoney(95000 as Cents)).toBe('€950.00');
     expect(parseMoney(formatMoney(104000 as Cents)).cents).toBe(104000);
+  });
+});
+
+describe('notAUnitError — a number in a unit box is refused', () => {
+  it('refuses "12", accepts each / kg / blank', () => {
+    expect(notAUnitError('12')).toMatch(/number, not a unit/);
+    expect(notAUnitError(' 2.5 ')).toMatch(/number, not a unit/);
+    expect(notAUnitError('each')).toBeNull();
+    expect(notAUnitError('kg')).toBeNull();
+    expect(notAUnitError('')).toBeNull();
   });
 });

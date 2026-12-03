@@ -4281,3 +4281,9 @@ body:has(.bulk-bar) .sous-bubble {
     padding: 0 var(--space-3);
   }
 }
+
+/* The pack note sits under the working, lined up with it — not out at the tick. */
+.shop-line > .unresolved {
+  display: block;
+  padding-left: calc(28px + var(--space-3));
+}

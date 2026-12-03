@@ -342,3 +342,22 @@ describe('plainDetail — no engine reason codes on screen', () => {
     expect(plainDetail('Egg: quantity has no unit')).toBe('Egg: quantity has no unit');
   });
 });
+
+describe('stock never counted is not "0 in stock"', () => {
+  const working = (counted: ReadonlySet<string>) =>
+    buildShoppingView(
+      [line({ onHand: { value: 0, unit: kg } })],
+      [],
+      [ingredient()],
+      [supplier('musgrave', 'Musgrave')],
+      counted,
+    ).groups[0]?.lines[0]?.workings;
+
+  it('says stock not counted when there is no count on record', () => {
+    expect(working(new Set())).toContain('stock not counted');
+  });
+
+  it('says 0 in stock when he counted and found none', () => {
+    expect(working(new Set(['mince']))).toContain('0 kg in stock');
+  });
+});

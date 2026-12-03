@@ -68,6 +68,13 @@ export function buildShoppingView(
   gaps: readonly RequirementGap[],
   ingredients: readonly Ingredient[],
   suppliers: readonly Supplier[],
+  /**
+   * Ingredients with a stock count on record. When given, an ingredient with no
+   * count reads "stock not counted" instead of "0 in stock" — the list still
+   * orders the full amount (correctly: nothing known on the shelf), but a 0 he
+   * never typed must not appear as if he had counted and found none (Rule 8).
+   */
+  counted?: ReadonlySet<string>,
 ): ShoppingView {
   const ingredientById = new Map(ingredients.map((i) => [i.id, i]));
   const supplierById = new Map(suppliers.map((s) => [s.id, s]));
@@ -119,7 +126,9 @@ export function buildShoppingView(
       outstanding: qty(line.outstanding),
       workings: [
         `need ${qty(line.required)}`,
-        `${qty(line.onHand)} in stock`,
+        counted !== undefined && !counted.has(line.ingredientId)
+          ? 'stock not counted'
+          : `${qty(line.onHand)} in stock`,
         `${qty(line.purchased)} bought`,
         `buy ${qty(line.outstanding)}`,
       ].join(' · '),

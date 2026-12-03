@@ -164,7 +164,13 @@ export function Shopping({ range }: { range?: DateRange }): ReactNode {
     );
 
     return {
-      ...buildShoppingView(outstanding, requirements.gaps, ingredientList, supplierList),
+      ...buildShoppingView(
+        outstanding,
+        requirements.gaps,
+        ingredientList,
+        supplierList,
+        new Set(stockList.map((s) => s.ingredientId)),
+      ),
       ticks: tickList,
     };
   }, [ready, shoppable, recipes.state, ingredients.state, stock.state, suppliers.state, ticks.state]);

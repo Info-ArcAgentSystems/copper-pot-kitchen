@@ -232,9 +232,20 @@ export function renderAnswer(result: ToolResult, data: SousData): Answer {
 
     case 'money': {
       const t = result.value.total;
+      const when = range(result.value.from, result.value.to);
+
+      // No jobs is its own answer — not "revenue not known", which reads as if
+      // something were missing from records that are simply empty for those dates.
+      if (t.jobs === 0) {
+        return { lead: `No jobs ${when}, so there is nothing to report.`, detail: [], flags: [] };
+      }
 
       return {
-        lead: `${formatMoney(t.revenue.total, 'Revenue not known')} in, ${formatMoney(t.foodCost.total, 'food cost not known')} on food ${range(result.value.from, result.value.to)}.`,
+        // Labelled clauses, so an unknown reads as a sentence: "Revenue not known
+        // yet, food cost €27.00…". The old "€X in, €Y on food" pattern became
+        // "Revenue not known in, food cost not known on food" the moment either
+        // figure was null.
+        lead: `Revenue ${formatMoney(t.revenue.total, 'not known yet')}, food cost ${formatMoney(t.foodCost.total, 'not known yet')} ${when}.`,
         detail: [
           `Margin: ${formatMoney(t.margin.total, 'not known yet')}.`,
           `${t.jobs} ${plural(t.jobs, 'job', 'jobs')} in those dates.`,

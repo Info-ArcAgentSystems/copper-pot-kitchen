@@ -270,6 +270,20 @@ describe('money reads as a sentence, with nulls intact', () => {
     expect(answer.lead).not.toContain('€0.00');
   });
 
+  it('an unknown figure still reads as a sentence', () => {
+    const answer = renderAnswer(
+      money({ revenue: { total: null, priced: 0, unpriced: 1 }, foodCost: { total: null, costed: 0, uncosted: 1 } }),
+      data,
+    );
+    expect(answer.lead).toMatch(/^Revenue not known yet, food cost not known yet between /);
+  });
+
+  it('no jobs in the dates is said plainly, not as unknown money', () => {
+    const answer = renderAnswer(money({ jobs: 0, revenue: { total: null, priced: 0, unpriced: 0 } }), data);
+    expect(answer.lead).toMatch(/^No jobs between .* so there is nothing to report\.$/);
+    expect(answer.lead).not.toContain('not known');
+  });
+
   it('RULE 11: says what a subtotal does not cover', () => {
     const answer = renderAnswer(
       money({ revenue: { total: 30000 as Cents, priced: 1, unpriced: 1 } }),

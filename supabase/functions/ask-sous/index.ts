@@ -231,7 +231,13 @@ deliberate: you do not know what any previous question returned, so never refer 
 previous result. For "what about Sunday?" pick the same tool as last time with new dates.
 
 If a question is not about this kitchen — general knowledge, conversions, anything you
-would answer from memory — use 'clarify'. You are not a source of facts here.`;
+would answer from memory — use 'clarify'. You are not a source of facts here.
+
+If a question IS about this kitchen but no tool covers it (the rate card, suppliers,
+service templates, settings), use 'clarify' and say plainly that Ask Sous cannot look
+that up yet and which screen shows it — "I can't read the rate card yet — it's under
+Setup, Rate card." NEVER describe what the app does or does not store. You do not know,
+and a wrong statement about his own records is worse than no answer.`;
 
 serve(async (request: Request): Promise<Response> => {
   const json = (body: unknown, status = 200): Response =>

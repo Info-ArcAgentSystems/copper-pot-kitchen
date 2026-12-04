@@ -4349,3 +4349,95 @@ body:has(.bulk-bar) .sous-bubble {
   padding-top: var(--space-2);
   border-top: 1px solid var(--warn-border);
 }
+
+/* ---------------------------------------------------------------------------
+   SCAN DRAFT (recipe card) — v3 review pattern: cards of label → value rows,
+   lines as name / amount / what happens, actions side by side.
+   --------------------------------------------------------------------------- */
+.scan-draft-wrap {
+  display: grid;
+  gap: var(--space-4);
+}
+.scan-draft {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+}
+.scan-draft-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  font-size: var(--size-lead, 1.125rem);
+}
+.scan-draft-count {
+  font-size: var(--size-small);
+  font-weight: normal;
+}
+.status-pill.is-warn {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.kv dt {
+  color: var(--text-muted);
+}
+.kv dd {
+  margin: 0;
+  font-weight: var(--weight-semi);
+}
+.kv dd.muted {
+  font-weight: normal;
+}
+.scan-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.scan-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.scan-lines li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.scan-line-name {
+  font-weight: var(--weight-semi);
+}
+.scan-line-qty {
+  text-align: right;
+  font-weight: var(--weight-semi);
+}
+.scan-line-note {
+  grid-column: 1 / -1;
+  font-size: var(--size-small);
+  color: var(--text-muted);
+}
+.scan-line-note.is-ok {
+  color: var(--ok);
+}
+.scan-line-note.is-warn {
+  color: var(--warn);
+}
+.scan-draft-actions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+}
+@media (max-width: 559px) {
+  .scan-draft-actions > * {
+    flex: 1;
+  }
+}

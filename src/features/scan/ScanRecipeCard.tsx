@@ -25,20 +25,6 @@ import { useAsync } from '../../ui/useAsync';
 import type { DataSource } from '../../ui/sourceState';
 import { ReadingNote } from '../../ui/ReadingNote';
 
-/** How a resolved name reads, in his terms rather than the type's. */
-function resolutionOf(resolved: { kind: string; matches?: readonly string[] }): string {
-  switch (resolved.kind) {
-    case 'matched':
-      return 'already in your ingredients';
-    case 'new':
-      return 'NEW — not in your ingredients yet';
-    case 'ambiguous':
-      return `matches ${(resolved.matches ?? []).join(', ')} — which is it?`;
-    default:
-      return 'could not be read';
-  }
-}
-
 export function ScanRecipeCard(): ReactNode {
   const db = supabaseDb();
   const ingredients = useAsync(() => ingredientRepository(db).list(), []);
@@ -128,131 +114,171 @@ export function ScanRecipeCard(): ReactNode {
       {saved !== null && <p className="muted">Saved. It is in your recipes now.</p>}
 
       {review !== null && (
-        <>
-          <section className="units">
-            <h2>What it read</h2>
-            <ul className="records">
-              <li>
-                <strong>{review.name ?? 'name not read'}</strong>
-                {review.course !== null && <span className="muted"> — {review.course}</span>}
-              </li>
-              <li>
-                {review.yieldType === null ? (
-                  <span className="unresolved">yield not read</span>
-                ) : review.yieldType === 'batch' ? (
-                  <>
-                    <strong>one batch</strong>
-                    <span className="muted">
-                      {' '}
-                      —{' '}
-                      {review.portionsPerBatch === null
-                        ? 'portions per batch not read'
-                        : `${review.portionsPerBatch} portions${review.batchUnit === null ? '' : ` per ${review.batchUnit}`}`}
-                    </span>
-                  </>
-                ) : (
-                  <strong>per person</strong>
-                )}
-              </li>
-            </ul>
-
-            <h3>Quantities</h3>
-            {review.components.length === 0 ? (
-              <p className="muted">None with a readable quantity.</p>
-            ) : (
-              <ul className="records">
-                {review.components.map((c) => (
-                  <li key={c.read}>
-                    <span className="num">
-                      {c.qty} {c.unit}
-                    </span>{' '}
-                    <strong>{c.read}</strong>
-                    <span className="muted"> — {resolutionOf(c.ingredient)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {/* Rule 8 made visible. Not an error — a real way to record an
-              ingredient he has never measured. */}
-          {review.unquantified.length > 0 && (
-            <section className="units">
-              <h2>Kept by name, with no quantity</h2>
-              <p className="muted">
-                These are part of the recipe. No number was read for them and none has been
-                invented — they will be listed for you to judge when you cook.
-              </p>
-              <ul className="records">
-                {review.unquantified.map((u) => (
-                  <li key={u.name}>
-                    <strong>{u.name}</strong>
-                    <span className="muted"> — {u.reason}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {/* NOT under "needs settling" — these do not stop the save. A recipe
-              with no course is legal; what it cannot do is have its portions
-              derived from a guest count, and that is what goes unsaid. */}
-          {review.warnings.length > 0 && (
-            <section className="unresolved-block">
-              <h2>Worth knowing before you save</h2>
-              <ul>
-                {review.warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {review.newThings.length > 0 && (
-            <section className="unresolved-block">
-              <h2>New to your ingredients</h2>
-              <p>
-                These are not in your data. Add them in Ingredients first — the scanner will not
-                create them for you.
-              </p>
-              <ul>
-                {review.newThings.map((n) => (
-                  <li key={n.read}>{n.read}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {review.gaps.length > 0 && (
-            <section className="needs-fixing">
-              <h2>Needs settling before saving</h2>
-              <ul>
-                {review.gaps.map((g) => (
-                  <li key={g.field}>
-                    {g.label}
-                    {g.saw !== null && <span className="muted"> — saw “{g.saw}”</span>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || !review.readyToSave}
-              onClick={() => void confirm()}
-            >
-              {busy ? 'Saving…' : 'Confirm and save this recipe'}
-            </button>
-          </div>
-
-          <p className="hint muted">
-            Nothing is saved until you tap confirm. The scanner cannot save on its own.
-          </p>
-        </>
+        <RecipeDraft
+          review={review}
+          busy={busy}
+          onDiscard={() => setReview(null)}
+          onConfirm={() => void confirm()}
+        />
       )}
     </Screen>
+  );
+}
+
+/**
+ * THE DRAFT, laid out like the v3 job-sheet review: one card for the recipe
+ * (label → value rows), one card for its lines (name left, amount right, what
+ * will happen to it underneath), one box of things to know, and the two actions.
+ *
+ * The old screen stacked four headed sections and two amber boxes that repeated
+ * each other. Worse, it never said the one thing that matters: a line whose
+ * ingredient is not in Library is LEFT OFF the saved recipe (commit.ts only
+ * keeps matched ingredients). Each line now says what happens to it, and the
+ * button says so too.
+ */
+function RecipeDraft({
+  review,
+  busy,
+  onDiscard,
+  onConfirm,
+}: {
+  readonly review: RecipeCardReview;
+  readonly busy: boolean;
+  readonly onDiscard: () => void;
+  readonly onConfirm: () => void;
+}): ReactNode {
+  const leftOff = review.components.filter((c) => c.ingredient.kind !== 'matched').length;
+  const toSettle = review.gaps.length;
+
+  const yieldText =
+    review.yieldType === null
+      ? null
+      : review.yieldType === 'per_person'
+        ? 'Per person'
+        : review.portionsPerBatch === null
+          ? null
+          : `Batch of ${review.portionsPerBatch}${review.batchUnit === null ? '' : ` ${review.batchUnit}`}`;
+
+  const status =
+    toSettle > 0
+      ? { text: `${toSettle} to settle`, cls: 'is-warn' }
+      : leftOff > 0
+        ? { text: `${leftOff} ${leftOff === 1 ? 'line' : 'lines'} left off`, cls: 'is-warn' }
+        : { text: 'Ready to save', cls: 'is-confirmed' };
+
+  return (
+    <div className="scan-draft-wrap">
+      <section className="scan-draft">
+        <h2 className="scan-draft-head">
+          <span>{review.name ?? 'Name not on the card'}</span>
+          <span className={`status-pill ${status.cls}`}>{status.text}</span>
+        </h2>
+        <dl className="kv">
+          <dt>Yield</dt>
+          <dd className={yieldText === null ? 'muted' : 'num'}>{yieldText ?? 'Not read'}</dd>
+          <dt>Course</dt>
+          <dd className={review.course === null ? 'muted' : undefined}>
+            {review.course === null
+              ? 'Not on the card'
+              : review.course.charAt(0).toUpperCase() + review.course.slice(1)}
+          </dd>
+          <dt>Method</dt>
+          <dd className={review.method === null ? 'muted' : undefined}>
+            {review.method === null ? 'Not on the card' : 'Read — saved with the recipe'}
+          </dd>
+        </dl>
+      </section>
+
+      <section className="scan-draft">
+        <h2 className="scan-draft-head">
+          <span>Ingredients</span>
+          <span className="muted scan-draft-count">
+            {review.components.length + review.unquantified.length}
+          </span>
+        </h2>
+        <ul className="scan-lines">
+          {review.components.map((c) => {
+            const kept = c.ingredient.kind === 'matched';
+            return (
+              <li key={`q-${c.read}`}>
+                <span className="scan-line-name">{c.read}</span>
+                <span className="scan-line-qty num">
+                  {c.qty} {c.unit}
+                </span>
+                <span className={`scan-line-note ${kept ? 'is-ok' : 'is-warn'}`}>
+                  {c.ingredient.kind === 'matched'
+                    ? 'In your ingredients'
+                    : c.ingredient.kind === 'ambiguous'
+                      ? `Matches ${(c.ingredient.matches ?? []).join(', ')} — left off until you choose`
+                      : 'Not in your ingredients — left off this recipe'}
+                </span>
+              </li>
+            );
+          })}
+          {review.unquantified.map((u) => (
+            <li key={`u-${u.name}`}>
+              <span className="scan-line-name">{u.name}</span>
+              <span className="scan-line-qty muted">—</span>
+              <span className="scan-line-note">
+                {/* Rule 8: kept by name, no number invented. */}
+                {u.reason.charAt(0).toUpperCase() + u.reason.slice(1)} — kept by name
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {toSettle > 0 && (
+        <section className="needs-fixing">
+          <h2>Needs settling before saving</h2>
+          <ul>
+            {review.gaps.map((g) => (
+              <li key={g.field}>
+                {g.label}
+                {g.saw !== null && <span className="muted"> — saw “{g.saw}”</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {(review.warnings.length > 0 || leftOff > 0) && (
+        <section className="unresolved-block">
+          <h2>Before you save</h2>
+          <ul>
+            {leftOff > 0 && (
+              <li>
+                {leftOff} {leftOff === 1 ? 'line is' : 'lines are'} not in your ingredients, so{' '}
+                {leftOff === 1 ? 'it' : 'they'} will be left off. Add{' '}
+                {leftOff === 1 ? 'it' : 'them'} in Library → Ingredients and scan again — the
+                scanner never creates ingredients for you.
+              </li>
+            )}
+            {review.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="scan-draft-actions">
+        <button type="button" onClick={onDiscard} disabled={busy}>
+          Discard
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !review.readyToSave}
+          onClick={onConfirm}
+        >
+          {busy
+            ? 'Saving…'
+            : leftOff > 0
+              ? `Save without ${leftOff} ${leftOff === 1 ? 'line' : 'lines'}`
+              : 'Save this recipe'}
+        </button>
+      </div>
+      <p className="hint muted">Nothing is saved until you tap save. The scanner cannot save on its own.</p>
+    </div>
   );
 }

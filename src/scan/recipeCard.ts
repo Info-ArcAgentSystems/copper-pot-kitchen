@@ -200,7 +200,9 @@ export function reviewRecipeCard(
       reason:
         component.qty === null
           ? 'no quantity on the card'
-          : 'a number with no unit, so it cannot be converted',
+          : // Say the number that WAS read, so nothing on the card vanishes
+            // silently — it just cannot be used until it has a unit.
+            `read as ${component.qty}, but with no unit — add the unit in Recipes after saving`,
     });
   }
 

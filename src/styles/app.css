@@ -2388,10 +2388,14 @@ section.danger-zone h2 {
   cursor: default;
 }
 
-/* Stays in reach at the bottom of a long list while he ticks. */
+/* Takes the place of Select / Add at the top, and stays in reach at the top of
+   a long list while he ticks. */
 .bulk-bar {
   position: sticky;
-  bottom: 0;
+  top: 0;
+  z-index: 2;
+  margin-bottom: var(--space-3);
+  animation: swap-in var(--dur-enter) var(--ease-out);
   background: var(--card);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -4439,5 +4443,68 @@ body:has(.bulk-bar) .sous-bubble {
 @media (max-width: 559px) {
   .scan-draft-actions > * {
     flex: 1;
+  }
+}
+
+/* The Select / Add row and the delete bar swap in place; each arrives with a
+   short fade so the change reads as one control turning into another. */
+.record-actions {
+  animation: swap-in var(--dur-enter) var(--ease-out);
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bulk-bar,
+  .record-actions {
+    animation: none;
+  }
+}
+@media (min-width: 720px) {
+  .bulk-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .bulk-bar > p {
+    margin: 0;
+  }
+  .bulk-bar > .actions {
+    flex: 0 0 auto;
+  }
+}
+
+/* Refresh, beside Setup: a 44px round icon button. One turn on press. */
+.header-refresh {
+  width: var(--touch-min);
+  aspect-ratio: 1;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+}
+.header-refresh:hover,
+.header-refresh:focus-visible {
+  color: var(--accent);
+  background: var(--surface-2, rgb(0 0 0 / 4%));
+}
+.header-refresh.is-spinning svg {
+  animation: refresh-turn 600ms var(--ease-out);
+}
+@keyframes refresh-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-refresh.is-spinning svg {
+    animation: none;
   }
 }

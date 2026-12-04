@@ -87,7 +87,7 @@ const TABS = [
   { to: '/scan', label: 'Scan' },
 ] as const;
 
-function Header(): ReactNode {
+function Header({ onRefresh }: { readonly onRefresh: () => void }): ReactNode {
   const { state } = useKitchen();
   const ref = useRef<HTMLElement>(null);
 
@@ -118,6 +118,28 @@ function Header(): ReactNode {
           bottom border still reaches both window edges. */}
       <div className="app-header-inner">
         <span>{state.membership.kitchenName}</span>
+      {/* Re-reads every screen's data without reloading the page: the same
+          re-key Sous uses after a save. Nothing typed is lost that a save has
+          not already kept — an open, unsaved form does close. */}
+      <button
+        type="button"
+        className="icon-button header-refresh"
+        aria-label="Refresh"
+        title="Refresh"
+        onClick={(e) => {
+          // Restart the turn on every press, even mid-turn.
+          const b = e.currentTarget;
+          b.classList.remove('is-spinning');
+          void b.offsetWidth;
+          b.classList.add('is-spinning');
+          onRefresh();
+        }}
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+          <path d="M20 4v7h-7" />
+        </svg>
+      </button>
       <NavLink to="/setup" className="tap">
         Setup
       </NavLink>
@@ -306,7 +328,7 @@ export default function App(): ReactNode {
           reload is a clean slate, and no storage layer exists for it. */}
       <SousProvider>
         <RequireKitchen>
-          <Header />
+          <Header onRefresh={() => setDataVersion((v) => v + 1)} />
           {/*
            * BETWEEN the header and the content, in the DOM, at every width.
            *

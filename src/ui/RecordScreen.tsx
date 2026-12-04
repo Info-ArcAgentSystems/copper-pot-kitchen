@@ -258,7 +258,86 @@ export function RecordScreen<T>({
 
           {/* THE screen's main action, at the top where the eye starts — the one
               blue button on the screen — with Select beside it. Selecting
-              itself works at the foot of the list, under the rows it ticks. */}
+              swaps this row for the delete bar IN THE SAME PLACE (Dec 2026):
+              the buttons he just pressed turn into the ones he needs next,
+              instead of the controls jumping to the foot of the list. The bar
+              sticks to the top while he scrolls and ticks. */}
+          {bulk !== undefined && selecting && (
+            (() => {
+              const deletable = visible.filter((i) => (bulk.lockedReason?.(i) ?? null) === null);
+              const chosen = visible.filter((i) => selected.has(keyOf(i)));
+              const n = chosen.length;
+              const noun = n === 1 ? bulk.noun[0] : bulk.noun[1];
+              const allTicked = deletable.length > 0 && deletable.every((i) => selected.has(keyOf(i)));
+
+              const run = async (): Promise<void> => {
+                setDeleting(true);
+                const result = await deleteEach(chosen, bulk.remove, bulk.nameOf, bulk.refusal);
+                setDeleting(false);
+                // Everything went: a toast says so. Anything kept: the panel
+                // stays on screen naming each one and why — a toast that faded
+                // would take the reasons with it.
+                if (result.kept.length === 0) {
+                  const k = result.deleted.length;
+                  toast(`Deleted ${k} ${k === 1 ? bulk.noun[0] : bulk.noun[1]}`);
+                } else {
+                  setOutcome(result);
+                }
+                stopSelecting();
+                reload();
+              };
+
+              return (
+                <div className="bulk-bar" role="region" aria-label="Delete selected">
+                  {confirming ? (
+                    <>
+                      <p>
+                        Delete {n} {noun}? This can’t be undone. Anything still in use is kept, and
+                        you’ll be told which.
+                      </p>
+                      <div className="actions">
+                        <button type="button" disabled={deleting} onClick={() => setConfirming(false)}>
+                          Keep them
+                        </button>
+                        <button type="button" className="danger" disabled={deleting} onClick={() => void run()}>
+                          {deleting ? 'Deleting…' : `Delete ${n} ${noun}`}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="num">
+                        {n === 0 ? `Tick the ${bulk.noun[1]} to delete.` : `${n} ${noun} selected`}
+                      </p>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelected(allTicked ? new Set() : new Set(deletable.map(keyOf)))
+                          }
+                          disabled={deletable.length === 0}
+                        >
+                          {allTicked ? 'Clear all' : 'Select all'}
+                        </button>
+                        <button type="button" onClick={stopSelecting}>
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="danger"
+                          disabled={n === 0}
+                          onClick={() => setConfirming(true)}
+                        >
+                          Delete {n === 0 ? '' : `${n} `}
+                          {noun}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()
+          )}
           {!selecting && (
             <div className="actions record-actions">
               {bulk !== undefined && (
@@ -386,82 +465,6 @@ export function RecordScreen<T>({
             })}
           </ul>
 
-          {bulk !== undefined && selecting && (
-            (() => {
-              const deletable = visible.filter((i) => (bulk.lockedReason?.(i) ?? null) === null);
-              const chosen = visible.filter((i) => selected.has(keyOf(i)));
-              const n = chosen.length;
-              const noun = n === 1 ? bulk.noun[0] : bulk.noun[1];
-              const allTicked = deletable.length > 0 && deletable.every((i) => selected.has(keyOf(i)));
-
-              const run = async (): Promise<void> => {
-                setDeleting(true);
-                const result = await deleteEach(chosen, bulk.remove, bulk.nameOf, bulk.refusal);
-                setDeleting(false);
-                // Everything went: a toast says so. Anything kept: the panel
-                // stays on screen naming each one and why — a toast that faded
-                // would take the reasons with it.
-                if (result.kept.length === 0) {
-                  const k = result.deleted.length;
-                  toast(`Deleted ${k} ${k === 1 ? bulk.noun[0] : bulk.noun[1]}`);
-                } else {
-                  setOutcome(result);
-                }
-                stopSelecting();
-                reload();
-              };
-
-              return (
-                <div className="bulk-bar" role="region" aria-label="Delete selected">
-                  {confirming ? (
-                    <>
-                      <p>
-                        Delete {n} {noun}? This can’t be undone. Anything still in use is kept, and
-                        you’ll be told which.
-                      </p>
-                      <div className="actions">
-                        <button type="button" disabled={deleting} onClick={() => setConfirming(false)}>
-                          Keep them
-                        </button>
-                        <button type="button" className="danger" disabled={deleting} onClick={() => void run()}>
-                          {deleting ? 'Deleting…' : `Delete ${n} ${noun}`}
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <p className="num">
-                        {n === 0 ? `Tick the ${bulk.noun[1]} to delete.` : `${n} ${noun} selected`}
-                      </p>
-                      <div className="actions">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelected(allTicked ? new Set() : new Set(deletable.map(keyOf)))
-                          }
-                          disabled={deletable.length === 0}
-                        >
-                          {allTicked ? 'Clear all' : 'Select all'}
-                        </button>
-                        <button type="button" onClick={stopSelecting}>
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          className="danger"
-                          disabled={n === 0}
-                          onClick={() => setConfirming(true)}
-                        >
-                          Delete {n === 0 ? '' : `${n} `}
-                          {noun}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })()
-          )}
         </>
       )}
 

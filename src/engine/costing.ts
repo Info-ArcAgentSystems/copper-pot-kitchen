@@ -26,6 +26,14 @@ import type {
   StockUnit,
 } from './types';
 
+/**
+ * The detail for a job whose rate cannot even be looked up — no customer, or a
+ * customer with no client group. Still `no_rate` (one reason, deduplicated across
+ * jobs), but exported so the screen can send him to Customers, where the fix is,
+ * rather than to the rate card, where it is not.
+ */
+export const NO_CLIENT_GROUP = 'job has no customer or the customer has no client group';
+
 export type MissingReason =
   | 'unpriced_ingredient'
   | 'no_pack_size'
@@ -415,7 +423,7 @@ export function jobRevenue(
       reason: 'no_rate',
       detail:
         group === null
-          ? 'job has no customer or the customer has no client group'
+          ? NO_CLIENT_GROUP
           : `no rate for (${group}, ${job.serviceType ?? 'no service type'})`,
     });
   } else if (rate.ratePerHead === null && rate.flatFee === null) {

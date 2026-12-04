@@ -191,7 +191,7 @@ describe('what is blocking the number', () => {
     ]).rows;
 
     expect(row?.blockers[0]?.where).toBe('Library → Ingredients');
-    expect(row?.blockers[0]?.label).toContain('mince');
+    expect(row?.blockers[0]?.label.toLowerCase()).toContain('mince');
   });
 
   it('routes a missing rate to the Rate card, not to Jobs', () => {

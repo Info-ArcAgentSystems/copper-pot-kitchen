@@ -17,7 +17,7 @@
  * silently omitted and never rendered as zero.
  */
 
-import type { MissingInput, MissingReason } from '../engine/costing';
+import { NO_CLIENT_GROUP, type MissingInput, type MissingReason } from '../engine/costing';
 import type { RequirementGap } from '../engine/shopping';
 
 export interface CheckYourself {
@@ -39,7 +39,12 @@ export interface Flag {
    * named a destination the owner could no longer see. A fix-it instruction that
    * does not match the tab bar is a dead end dressed as help.
    */
-  readonly where: 'Library → Recipes' | 'Library → Ingredients' | 'Jobs' | 'Setup → Rate card';
+  readonly where:
+    | 'Library → Recipes'
+    | 'Library → Ingredients'
+    | 'Jobs'
+    | 'Setup → Rate card'
+    | 'Setup → Customers';
 }
 
 export interface RoutedGaps {
@@ -151,7 +156,11 @@ export function routeMissing(missing: readonly MissingInput[]): RoutedGaps {
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const destination = MISSING_ROUTING[item.reason];
+    // No client group is fixed on the customer, not on the rate card.
+    const destination =
+      item.reason === 'no_rate' && item.detail === NO_CLIENT_GROUP
+        ? 'Setup → Customers'
+        : MISSING_ROUTING[item.reason];
 
     if (destination === 'check') {
       checkYourself.push({
@@ -173,5 +182,8 @@ export function routeMissing(missing: readonly MissingInput[]): RoutedGaps {
  * engine's detail is unchanged.
  */
 export function plainDetail(detail: string): string {
-  return detail.replace(/: [a-z]+(?:_[a-z]+)+ — /, ': ');
+  const words = detail.replace(/: [a-z]+(?:_[a-z]+)+ — /, ': ');
+  // Engine details start lower-case ("no rate for…"); a line on screen starts
+  // with a capital.
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

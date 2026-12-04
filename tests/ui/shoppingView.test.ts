@@ -15,7 +15,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { buildShoppingView } from '../../src/ui/shoppingView';
-import { plainDetail } from '../../src/ui/gapRouting';
+import { plainDetail, routeMissing } from '../../src/ui/gapRouting';
+import { NO_CLIENT_GROUP } from '../../src/engine/costing';
 import { purchasesFromTicks } from '../../src/ui/shoppingView';
 import type { OutstandingLine, RequirementGap } from '../../src/engine/shopping';
 import type {
@@ -322,7 +323,9 @@ describe('needs fixing — something is absent from the records', () => {
       gap('missing_recipe', 'job j1 references a recipe that does not exist'),
     ]);
 
-    expect(needsFixing[0]?.label).toBe('job j1 references a recipe that does not exist');
+    // Dec 2026: the words are the engine's; only the first letter is raised so a
+    // line on screen starts like a sentence.
+    expect(needsFixing[0]?.label).toBe('Job j1 references a recipe that does not exist');
   });
 
   it('collapses duplicate gaps, which consolidation across jobs produces a lot of', () => {
@@ -376,6 +379,19 @@ describe('purchasesFromTicks — a tick is not an uncounted stock entry', () => 
     expect(out).toEqual([
       { ingredientId: 'mince', qty: { value: 1.5, unit: 'kg' } },
       { ingredientId: 'mince', qty: { value: 2, unit: 'g' } },
+    ]);
+  });
+});
+
+describe('no client group is fixed on Customers, not the rate card', () => {
+  it('routes the no-group case to Setup → Customers and capitalises it', () => {
+    const { needsFixing } = routeMissing([
+      { reason: 'no_rate', detail: NO_CLIENT_GROUP },
+      { reason: 'no_rate', detail: 'no rate for (Birthday Rentals, BBQ)' },
+    ]);
+    expect(needsFixing).toEqual([
+      { label: 'Job has no customer or the customer has no client group', where: 'Setup → Customers' },
+      { label: 'No rate for (Birthday Rentals, BBQ)', where: 'Setup → Rate card' },
     ]);
   });
 });

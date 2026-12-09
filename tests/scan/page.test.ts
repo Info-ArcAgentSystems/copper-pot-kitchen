@@ -14,6 +14,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   HEADER_DATE_FIELD,
+  applyMonth,
+  monthQuestion,
   dateFromHeader,
   draftPage,
   guestsFromWording,
@@ -428,6 +430,51 @@ describe('a re-read that put the day and title in other fields', () => {
       ids,
     );
     expect(p.jobs.map((j) => j.draft.serviceDate)).toEqual(['', '']);
+  });
+});
+
+describe('no month and year anywhere — one answer dates the page', () => {
+  const page = draftPage({ ...PANDORAS, pageHeader: null }, empty, ids);
+
+  it('asks once, for every undated job whose line has a day', () => {
+    expect(page.jobs.map((j) => j.draft.serviceDate)).toEqual(['', '']);
+    expect(monthQuestion(page)).toHaveLength(2);
+  });
+
+  it('dates every job from his month, weekday-checked, waiting on confirmation', () => {
+    const after = applyMonth(page, '2026-11');
+    expect(after.jobs.map((j) => j.draft.serviceDate)).toEqual(['2026-11-20', '2026-11-22']);
+    expect(after.jobs.map((j) => j.meta.headerDate?.weekdayMatches)).toEqual([true, true]);
+    expect(after.jobs.every((j) => needsDateConfirm(after, j))).toBe(true);
+    expect(monthQuestion(after)).toHaveLength(0);
+  });
+
+  it('says so when the weekday does not fit his month', () => {
+    const after = applyMonth(page, '2026-12');
+    expect(after.jobs.map((j) => j.meta.headerDate?.weekdayMatches)).toEqual([false, false]);
+  });
+
+  it('ignores a malformed month', () => {
+    expect(applyMonth(page, '2026-13')).toBe(page);
+    expect(applyMonth(page, 'nov')).toBe(page);
+  });
+
+  it('finds a title the read put in a booking’s notes', () => {
+    const p = draftPage(
+      {
+        ...PANDORAS,
+        pageHeader: null,
+        blocks: [
+          {
+            customer: 'Aoife', property: null, phone: null,
+            sittings: [sitting({ dayWritten: 'FRI. 20TH', notes: "PAUL - CATERING 20/21ST NOV'26" })],
+          },
+        ],
+      },
+      empty,
+      ids,
+    );
+    expect(p.jobs[0]?.draft.serviceDate).toBe('2026-11-20');
   });
 });
 

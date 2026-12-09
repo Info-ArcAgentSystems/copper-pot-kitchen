@@ -67,6 +67,8 @@ import {
   draftPage,
   jobGaps,
   markSaved,
+  applyMonth,
+  monthQuestion,
   needsDateConfirm,
   phoneAction,
   saveable,
@@ -182,6 +184,11 @@ const twelveHour = (hhmm: string): string => {
   return `${hour}:${String(m ?? 0).padStart(2, '0')}${(h ?? 0) >= 12 ? 'pm' : 'am'}`;
 };
 
+const MONTH_LABELS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
 /** What a job is, in one line he can scan. Only what the draft holds. */
 function summaryOf(job: PageJob): string {
   const d = job.draft;
@@ -211,6 +218,9 @@ export function ScanJobSheet(): ReactNode {
   const menus = useAsync(() => menuTemplateRepository(db).list(), []);
   /** His rate card — the service types offered to a booking that names none. */
   const rates = useAsync(() => clientRateRepository(db).list(), []);
+  /** The month and year picked for a page whose title gave none. */
+  const [pickMonth, setPickMonth] = useState('');
+  const [pickYear, setPickYear] = useState('');
   /** A service type typed in the "Needs you" list, per job, before he sets it. */
   const [typedType, setTypedType] = useState<ReadonlyMap<number, string>>(new Map());
 
@@ -490,11 +500,65 @@ export function ScanJobSheet(): ReactNode {
 
     const items: ReactNode[] = [];
 
+    /*
+     * NO MONTH AND YEAR ANYWHERE ON THE READ. The lines still say "SAT 21ST",
+     * so one answer — which month this sheet is for — dates every job, instead
+     * of a full date typed into each. Built and weekday-checked exactly like a
+     * title date, and confirmed the same way.
+     */
+    const undated = monthQuestion(page);
+    if (undated.length > 0) {
+      const thisYear = new Date().getFullYear();
+      items.push(
+        <li key="month" className="scan-need">
+          <p className="scan-need-who">All jobs on this page · dates</p>
+          <p className="scan-need-what">Which month is this sheet for?</p>
+          <p className="muted">
+            No month or year was read off the page. The lines say{' '}
+            {undated.map((j) => `“${j.meta.dayWritten ?? ''}”`).join(', ')} — pick the month and
+            every one of them gets its date.
+          </p>
+          <div className="scan-need-actions scan-need-type">
+            <ChoiceField
+              label="Month"
+              value={pickMonth}
+              options={[
+                { value: '', label: 'Pick…' },
+                ...MONTH_LABELS.map((label, i) => ({ value: String(i + 1).padStart(2, '0'), label })),
+              ]}
+              onChange={setPickMonth}
+            />
+            <ChoiceField
+              label="Year"
+              value={pickYear}
+              options={[
+                { value: '', label: 'Pick…' },
+                ...[thisYear - 1, thisYear, thisYear + 1].map((y) => ({ value: String(y), label: String(y) })),
+              ]}
+              onChange={setPickYear}
+            />
+            <button
+              type="button"
+              className="primary"
+              disabled={pickMonth === '' || pickYear === ''}
+              onClick={() => setPage((p) => (p === null ? null : applyMonth(p, `${pickYear}-${pickMonth}`)))}
+            >
+              Set the dates
+            </button>
+          </div>
+        </li>,
+      );
+    }
+
     if (headerDated.length > 0) {
       items.push(
         <li key="dates" className="scan-need">
           <p className="scan-need-who">All jobs on this page · dates</p>
-          <p className="scan-need-what">These dates were built from the page title — check them</p>
+          <p className="scan-need-what">
+            {page.monthGiven !== undefined && page.monthGiven !== null
+              ? 'These dates were built from the month you picked — check them'
+              : 'These dates were built from the page title — check them'}
+          </p>
           <ul className="scan-need-detail">
             {headerDated.map((job) => {
               const hd = job.meta.headerDate;
@@ -616,6 +680,8 @@ export function ScanJobSheet(): ReactNode {
 
       for (const gap of jobGaps(page, at, recipeList)) {
         if (gap.field === HEADER_DATE_FIELD) continue;
+        // Asked once for the page above, not once per job.
+        if (gap.field === 'serviceDate' && undated.includes(job)) continue;
 
         if (gap.field === 'dishes') {
           items.push(

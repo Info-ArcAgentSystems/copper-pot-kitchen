@@ -320,6 +320,61 @@ export interface PageDraft {
   readonly uncertain: readonly { readonly field: string; readonly saw: string | null }[];
   /** One confirmation covers every date built from the page title. */
   readonly headerDatesConfirmed: boolean;
+  /**
+   * The month and year HE gave the page ("2026-11") when the read found no
+   * title to build dates from. Null until he does.
+   */
+  readonly monthGiven?: string | null;
+}
+
+/**
+ * The jobs a month and year would date: unsaved, no date yet, and a day number
+ * on the booking line ("SAT 21ST"). When the read found no month and year
+ * anywhere, ONE answer from him dates all of them — instead of typing a full
+ * date into each job.
+ */
+export function monthQuestion(page: PageDraft): readonly PageJob[] {
+  return page.jobs.filter(
+    (j) =>
+      j.savedJobId === null &&
+      j.draft.serviceDate.trim() === '' &&
+      j.meta.dayWritten !== null &&
+      /\d{1,2}/.test(j.meta.dayWritten),
+  );
+}
+
+/**
+ * His month ("2026-11") applied to every job `monthQuestion` lists. Each date
+ * is built exactly as a title-built one is — the day from the line, checked
+ * against the weekday written beside it — and then waits on the same "The
+ * dates are right" confirmation. A day that makes no real date stays empty.
+ */
+export function applyMonth(page: PageDraft, yearMonth: string): PageDraft {
+  const m = /^(\d{4})-(\d{2})$/.exec(yearMonth);
+  if (m === null) return page;
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return page;
+  const title = `${MONTHS[month - 1] ?? ''} ${m[1] ?? ''}`;
+  const waiting = new Set(monthQuestion(page));
+  return {
+    ...page,
+    monthGiven: yearMonth,
+    headerDatesConfirmed: false,
+    jobs: page.jobs.map((job) => {
+      if (!waiting.has(job)) return job;
+      const built = dateFromHeader(job.meta.dayWritten, title);
+      if (built === null) return job;
+      return {
+        ...job,
+        draft: {
+          ...job.draft,
+          serviceDate: built.date,
+          from: { ...job.draft.from, serviceDate: built.date },
+        },
+        meta: { ...job.meta, dateFrom: 'header', headerDate: built },
+      };
+    }),
+  };
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -352,7 +407,22 @@ export function dayLineOf(sitting: SittingRead): string | null {
  */
 export function titleOf(page: PageRead): string | null {
   if (page.pageHeader !== null && monthYearFromHeader(page.pageHeader) !== null) return page.pageHeader;
-  const candidates = [...page.unplaced, ...page.uncertain.map((u) => u.saw ?? '')];
+  // Anywhere else the read copied text to: the title has landed in unplaced, in
+  // an uncertain reading, and in a booking's notes.
+  const candidates = [
+    ...page.unplaced,
+    ...page.uncertain.map((u) => u.saw ?? ''),
+    ...page.blocks.flatMap((b) => [
+      b.customer ?? '',
+      b.property ?? '',
+      ...b.sittings.flatMap((s) => [
+        s.notes ?? '',
+        s.timeWording ?? '',
+        s.guestsWording ?? '',
+        ...s.uncertain.map((u) => u.saw ?? ''),
+      ]),
+    ]),
+  ];
   return candidates.find((c) => monthYearFromHeader(c) !== null) ?? page.pageHeader;
 }
 

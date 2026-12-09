@@ -163,7 +163,12 @@ export function applyBuffetSplit(
     byId.get(d.recipeId)?.course ?? null;
 
   // Rank each dish within its own splittable course, ordered by position.
-  const rank = new Map<JobDish['id'], { index: number; count: number }>();
+  //
+  // Keyed by the dish ITSELF, not its id. A job being edited has not been saved,
+  // so every dish on it has the same blank id — keyed by id, they collapsed into
+  // one entry and every derived dish got the last course's share (the Jobs
+  // form's "If you save this" showed 9 → 13 on a job nobody had changed).
+  const rank = new Map<JobDish, { index: number; count: number }>();
 
   for (const course of ['main', 'dessert'] as const) {
     const inCourse = dishes
@@ -171,7 +176,7 @@ export function applyBuffetSplit(
       .slice()
       .sort((a, b) => a.position - b.position);
 
-    inCourse.forEach((d, index) => rank.set(d.id, { index, count: inCourse.length }));
+    inCourse.forEach((d, index) => rank.set(d, { index, count: inCourse.length }));
   }
 
   return dishes.map((d) => {
@@ -180,7 +185,7 @@ export function applyBuffetSplit(
 
     if (courseOf(d) === 'side') return { ...d, portions: guests };
 
-    const r = rank.get(d.id);
+    const r = rank.get(d);
     // Breakfast, uncoursed, or no recipe: not derivable, so still a gap.
     if (r === undefined) return d;
 

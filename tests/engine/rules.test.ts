@@ -182,6 +182,15 @@ describe('applyBuffetSplit', () => {
     expect(portionsToUnits(17, 9)?.batches).toBe(2);
   });
 
+  it('splits an UNSAVED job the same — every dish with the same blank id', () => {
+    // The Jobs form builds dishes with id ''. Keyed by id they collapsed into
+    // one, and the preview showed 13/13/13 where the saved job had 9/9/14.
+    const cake = makeRecipe('Cake', { course: 'dessert' });
+    const blank = (name: string, position: number) => ({ ...dish(name, null), id: '' as never, position });
+    const out = applyBuffetSplit(27, [blank('Curry', 0), blank('Lasagne', 1), blank('Cake', 2)], [curry, lasagne, cake]);
+    expect(out.map((d) => d.portions)).toEqual([14, 13, 27]);
+  });
+
   it('gives a single main the full guest count', () => {
     const out = applyBuffetSplit(17, [dish('Curry', null)], [curry]);
     expect(portionsOf(out, 'Curry')).toBe(17);

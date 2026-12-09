@@ -400,6 +400,11 @@ const INVOICE_TOOL = [
             type: ['string', 'null'],
             description: 'YYYY-MM-DD, only if the invoice states an unambiguous date.',
           },
+          currencyPrinted: {
+            type: ['string', 'null'],
+            description:
+              'The currency symbol or code printed on the page beside the prices or totals — "€", "EUR", "£", "GBP", "STG" — copied as printed. Null when the page prints none. Never inferred from the shop or the address.',
+          },
           lines: {
             type: 'array',
             items: {
@@ -437,7 +442,7 @@ const INVOICE_TOOL = [
             },
           },
         },
-        required: ['supplier', 'invoiceDate', 'lines', 'uncertain'],
+        required: ['supplier', 'invoiceDate', 'currencyPrinted', 'lines', 'uncertain'],
       },
     },
   },
@@ -454,6 +459,9 @@ appear. Something else divides them, and it does it the same way every time.
 Do not add up columns, do not reconcile a total against its lines, do not apply VAT, do not
 convert units or currencies. If a figure is unreadable it is null and you name it in
 'uncertain'.
+
+CURRENCY. Copy the currency symbol or code printed with the prices or totals into
+currencyPrinted ("€", "£", "GBP"). Null when none is printed. Do not convert anything.
 
 Report every figure EXACTLY AS PRINTED. A total reading 45.00 is 45.00. A quantity reading 5
 is 5. Scaling, rounding or reformatting them is calculation, and calculation is not your job

@@ -57,6 +57,8 @@ export function lineNote(price: UnpricedLine): string {
         .join(', ')}) — check the receipt; not saved`;
     case 'no_pack':
       return 'no pack size recorded — set one in Ingredients';
+    case 'foreign_currency':
+      return `priced in ${price.currency}, and your prices are in euro — not saved; enter the euro price by hand if you want it`;
     default: {
       // Unreachable while the union is covered. A new member lands here and the
       // assignment fails to compile.
@@ -117,7 +119,11 @@ export function groupLines(lines: readonly ReviewedLine[]): readonly LineGroup[]
 function lineAsPrinted(line: ReviewedLine): string {
   const amount =
     line.quantity === null ? 'quantity not read' : `${line.quantity}${line.unit === null ? '' : ` ${line.unit}`}`;
-  return `${amount} · ${formatMoney(line.lineTotalCents as Cents | null, 'total not read')}`;
+  const total =
+    line.printedForeign !== undefined && line.printedForeign !== null
+      ? line.printedForeign
+      : formatMoney(line.lineTotalCents as Cents | null, 'total not read');
+  return `${amount} · ${total}`;
 }
 
 /**
@@ -128,6 +134,8 @@ function lineAsPrinted(line: ReviewedLine): string {
 export function groupWorking(group: LineGroup): string {
   const parts = group.lines.map(lineAsPrinted).join(' + ');
   if (group.lines.length < 2) return parts;
+  // A foreign receipt's figures are shown as printed and never added up here.
+  if (group.lines.some((l) => l.printedForeign !== undefined && l.printedForeign !== null)) return parts;
   return group.totalCents === null
     ? `${parts} — no total, one line could not be read`
     : `${parts} = ${formatMoney(group.totalCents as Cents, '')}`;

@@ -33,6 +33,16 @@ import { packFromLine } from './packFromLine';
 export interface InvoiceRead {
   readonly supplier: string | null;
   readonly invoiceDate: string | null;
+  /**
+   * The currency printed on the page when it is NOT the euro — "£", "GBP".
+   * Null for a euro page, and for a page that prints no currency at all (an
+   * Irish receipt usually prints none; the app has always read those as euro).
+   *
+   * When set, every `lineTotalCents` is null: his prices are in euro, and a
+   * sterling figure stored as euro is a wrong price that looks right. Turning
+   * one into the other needs an exchange rate, which is not on the page.
+   */
+  readonly foreignCurrency: string | null;
   readonly lines: readonly {
     readonly description: string;
     /** How much was delivered, as printed. Null when unreadable. */
@@ -48,8 +58,52 @@ export interface InvoiceRead {
      * like `lineTotal`.
      */
     readonly lineTotalCents: number | null;
+    /**
+     * The total as printed, with its currency — "£6.45" — on a foreign-currency
+     * page only, so he still sees what he paid. Shown, never priced.
+     */
+    readonly printedForeign?: string | null;
   }[];
   readonly uncertain: readonly { readonly field: string; readonly saw: string | null }[];
+}
+
+/**
+ * A line on a receipt printed in another currency. Nothing is priced from it;
+ * the ingredient can still be added from its name.
+ */
+export interface ForeignCurrency {
+  readonly kind: 'foreign_currency';
+  readonly currency: string;
+}
+
+/**
+ * The pages of one multi-page invoice (a PDF receipt), read one at a time, as
+ * one read. Lines in page order. The supplier and date are the first page's
+ * that has one — and a date two pages disagree on is null, named in uncertain.
+ * One page in another currency makes the whole receipt foreign: a mixed-currency
+ * receipt pricing half its lines is worse than pricing none.
+ */
+export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
+  const dates = [...new Set(pages.map((p) => p.invoiceDate).filter((d): d is string => d !== null))];
+  const foreign = pages.map((p) => p.foreignCurrency).find((c) => c !== null) ?? null;
+  return {
+    supplier: pages.map((p) => p.supplier).find((s) => s !== null) ?? null,
+    invoiceDate: dates.length === 1 ? (dates[0] ?? null) : null,
+    foreignCurrency: foreign,
+    lines: pages.flatMap((p) =>
+      foreign !== null && p.foreignCurrency === null
+        ? p.lines.map((l) => ({
+            ...l,
+            lineTotalCents: null,
+            printedForeign: l.lineTotalCents === null ? null : (l.lineTotalCents / 100).toFixed(2),
+          }))
+        : p.lines,
+    ),
+    uncertain: [
+      ...pages.flatMap((p) => p.uncertain),
+      ...(dates.length > 1 ? [{ field: 'invoiceDate', saw: dates.join(' / ') }] : []),
+    ],
+  };
 }
 
 /**
@@ -88,7 +142,7 @@ export interface LinesDisagree {
 }
 
 /** Every outcome a line can have: the engine's four, the unmatched case, and a disagreement. */
-export type LinePrice = InvoicePrice | NoIngredient | LinesDisagree;
+export type LinePrice = InvoicePrice | NoIngredient | LinesDisagree | ForeignCurrency;
 
 /** The outcomes that need a sentence rather than a figure. */
 export type UnpricedLine = Exclude<LinePrice, { kind: 'priced' }>;
@@ -103,6 +157,8 @@ export interface ReviewedLine {
   readonly quantity: number | null;
   readonly unit: string | null;
   readonly lineTotalCents: number | null;
+  /** "£6.45" on a foreign-currency receipt; see `InvoiceRead`. */
+  readonly printedForeign?: string | null;
   readonly ingredient: Resolved<Ingredient>;
   /** The engine's four outcomes, or `no_ingredient` when there was nothing to price. */
   readonly price: LinePrice;
@@ -211,7 +267,9 @@ export function reviewInvoice(
       onePackEach.has(line.description);
 
     const price: LinePrice =
-      ingredient.kind === 'matched'
+      read.foreignCurrency !== null && ingredient.kind === 'matched'
+        ? { kind: 'foreign_currency', currency: read.foreignCurrency }
+        : ingredient.kind === 'matched'
         ? pricePerPackFromInvoice(ingredient.record, {
             quantity: asPacks ? (line.quantity as number) * pack.size : line.quantity,
             unit: (asPacks ? pack.unit : (line.unit ?? '')) as StockUnit,
@@ -247,6 +305,7 @@ export function reviewInvoice(
       quantity: line.quantity,
       unit: line.unit,
       lineTotalCents: line.lineTotalCents,
+      printedForeign: line.printedForeign ?? null,
       ingredient,
       price,
       previousPrice: ingredient.kind === 'matched' ? ingredient.record.pricePerPack : null,

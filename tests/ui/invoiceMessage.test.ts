@@ -48,6 +48,7 @@ const BY_KIND: Record<UnpricedLine['kind'], UnpricedLine> = {
   unconvertible: { kind: 'unconvertible', invoiceUnit: 'case', packUnit: 'kg' },
   no_pack: { kind: 'no_pack' },
   disagrees: { kind: 'disagrees', packPrices: [279 as Cents, 140 as Cents] },
+  foreign_currency: { kind: 'foreign_currency', currency: '£' },
 };
 
 /** And every reason within the unmatched case, which must also read differently. */
@@ -121,6 +122,7 @@ const ingredient = (over: Partial<Ingredient> = {}): Ingredient => ({
 const read = (over: Partial<InvoiceRead> = {}): InvoiceRead => ({
   supplier: 'Musgrave',
   invoiceDate: '2026-08-20',
+  foreignCurrency: null,
   lines: [{ description: 'flour', quantity: 5, unit: 'kg', lineTotalCents: 4500 }],
   uncertain: [],
   ...over,

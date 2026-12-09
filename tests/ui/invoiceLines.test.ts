@@ -14,6 +14,7 @@ import { groupLines, groupWorking } from '../../src/ui/invoiceView';
 const RECEIPT: InvoiceRead = {
   supplier: 'TESCO',
   invoiceDate: null,
+  foreignCurrency: null,
   lines: [
     { description: 'BOLOGNESE SAUCE', quantity: 1, unit: null, lineTotalCents: 250 },
     { description: 'JUICE ORANGE FC 2L', quantity: 1, unit: null, lineTotalCents: 300 },

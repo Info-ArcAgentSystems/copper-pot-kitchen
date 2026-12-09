@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository, supplierRepository } from '../../data/repositories';
 import { commitScannedPrices } from '../../scan/commit';
-import { reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
+import { mergeInvoicePages, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
 import { tidyName } from '../../scan/jobDraft';
 import { packFromLine } from '../../scan/packFromLine';
 import { packSizeIn } from '../../engine/units';
@@ -23,6 +23,7 @@ import { IngredientForm } from '../setup/Ingredients';
 import { AddAllIngredients, type BulkResult } from './AddAllIngredients';
 import { parseInvoice } from '../../scan/parseImage';
 import { toScaledDataUrl } from './scaleImage';
+import { isPdf, pdfToImages } from './pdfPages';
 import { PhotoGate } from './PhotoGate';
 import { formatMoney } from '../../ui/form';
 import { groupLines, groupWorking, lineNote } from '../../ui/invoiceView';
@@ -119,11 +120,45 @@ export function ScanInvoice(): ReactNode {
       const session = await supabaseClient().auth.getSession();
       const token = session.data.session?.access_token ?? '';
 
+      const options = { url: `${base}/functions/v1/parse-image`, token };
+
+      /*
+       * A PDF receipt: each page drawn to an image and read like a photo, then
+       * put back together as one receipt. A page that cannot be read fails the
+       * whole receipt — a receipt missing a page would look complete.
+       */
+      if (isPdf(file)) {
+        const { images, pageCount } = await pdfToImages(file);
+        if (images.length === 0) {
+          setRefusal('That PDF has no pages to read.');
+          return;
+        }
+        const pages: InvoiceRead[] = [];
+        for (const [n, image] of images.entries()) {
+          const reply = await parseInvoice(image, options);
+          if (reply.kind === 'unresolved') {
+            setRefusal(`Page ${n + 1} of the PDF could not be read: ${reply.reason}`);
+            return;
+          }
+          pages.push(reply.read);
+        }
+        const merged = mergeInvoicePages(pages);
+        setRead(
+          pageCount > images.length
+            ? {
+                ...merged,
+                uncertain: [
+                  ...merged.uncertain,
+                  { field: 'pages', saw: `only the first ${images.length} of ${pageCount} pages were read` },
+                ],
+              }
+            : merged,
+        );
+        return;
+      }
+
       const image = await toScaledDataUrl(file);
-      const reply = await parseInvoice(image, {
-        url: `${base}/functions/v1/parse-image`,
-        token,
-      });
+      const reply = await parseInvoice(image, options);
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);
@@ -261,10 +296,10 @@ export function ScanInvoice(): ReactNode {
   return (
     <Screen
       title="Scan an invoice"
-      description="Photograph the invoice. Prices are worked out from the quantity and the line total — nothing is saved until you have checked them."
+      description="Photograph the invoice, or choose the shop’s PDF receipt. Prices are worked out from the quantity and the line total — nothing is saved until you have checked them."
     >
 
-      <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      <PhotoGate sources={sources} busy={busy} acceptPdf onFile={(file) => void scan(file)} />
 
       {busy && <ReadingNote />}
 
@@ -278,6 +313,17 @@ export function ScanInvoice(): ReactNode {
         <p className="muted">
           Saved. {saved} price{saved === 1 ? '' : 's'} updated.
         </p>
+      )}
+
+      {review !== null && read !== null && read.foreignCurrency !== null && (
+        <section className="needs-fixing" role="status">
+          <h2>This receipt is in {read.foreignCurrency}</h2>
+          <p>
+            Your prices are in euro, and turning {read.foreignCurrency} into euro needs an exchange
+            rate that is not on the receipt — so no price from it is saved. Its items can still be
+            added as ingredients, and what each one cost is shown as printed.
+          </p>
+        </section>
       )}
 
       {review !== null && (

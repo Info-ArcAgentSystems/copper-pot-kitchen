@@ -42,6 +42,7 @@ const owner = { ingredients: [juice], suppliers: [] };
 const receipt = (lines: InvoiceRead['lines']): InvoiceRead => ({
   supplier: 'Aldi Stores (Ireland) Ltd',
   invoiceDate: null,
+  foreignCurrency: null,
   lines,
   uncertain: [],
 });

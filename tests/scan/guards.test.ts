@@ -783,10 +783,15 @@ describe('a scanner can reach the camera and the gallery', () => {
     ).toHaveLength(1);
   });
 
-  it('both routes filter to images', () => {
-    for (const input of fileInputs(shared)) {
-      expect(input).toContain('accept="image/*"');
-    }
+  it('both routes filter to images — the gallery route adds PDF only when asked', () => {
+    const [camera, gallery] = [
+      fileInputs(shared).find((i) => /\scapture=/.test(i)),
+      fileInputs(shared).find((i) => !/\scapture=/.test(i)),
+    ];
+    expect(camera).toContain('accept="image/*"');
+    // The invoice scanner takes a shop's PDF receipt; every other scanner stays images-only.
+    expect(gallery).toContain("accept={acceptPdf ? 'image/*,application/pdf' : 'image/*'}");
+    expect(shared).toContain('acceptPdf = false');
   });
 
   it('names both routes plainly', () => {

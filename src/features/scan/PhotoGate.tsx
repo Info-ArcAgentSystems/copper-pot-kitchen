@@ -36,11 +36,13 @@ export function PhotoGate({
   sources,
   busy,
   onFile,
+  acceptPdf = false,
 }: {
   /** The reads this scanner cannot match names without. */
   readonly sources: readonly DataSource[];
   readonly busy: boolean;
   readonly onFile: (file: File) => void;
+  readonly acceptPdf?: boolean;
 }): ReactNode {
   const state = sourceState(sources);
 
@@ -54,6 +56,7 @@ export function PhotoGate({
       <PhotoSource
         // Disabled is never the whole story here — the line above says why.
         disabled={busy || state.kind !== 'ready'}
+        acceptPdf={acceptPdf}
         onFile={(file) => {
           if (state.kind === 'ready') onFile(file);
         }}

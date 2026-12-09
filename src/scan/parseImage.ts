@@ -24,6 +24,8 @@
 import type { JobSheetRead } from './jobSheet';
 import type { BlockRead, PageRead, SittingRead } from './page';
 import type { InvoiceRead } from './invoice';
+
+type InvoiceLine = InvoiceRead['lines'][number];
 import type { RecipeCardRead } from './recipeCard';
 import { toCents } from '../data/mappers';
 import type { YieldType } from '../engine/types';
@@ -108,7 +110,11 @@ const numeric = (value: unknown): number | null => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
 
-  let cleaned = value.trim().replace(/[€$£]/gu, '').trim();
+  // Only the euro sign is notation here. "£6.45" is not 6.45 of HIS money, so a
+  // pound or dollar figure is not a number this app can use — null, and the
+  // invoice reader decides what to say about it.
+  if (/[£$]/u.test(value)) return null;
+  let cleaned = value.trim().replace(/€/gu, '').trim();
 
   // Thousands separators only in the shape that can only be thousands: 1,250 or
   // 1,250,000. A bare "45,50" is ambiguous and falls through to the residue check.
@@ -453,6 +459,31 @@ export async function parseRecipeCard(
 }
 
 /**
+ * The currency an invoice is printed in, when it is not the euro.
+ *
+ * From what the model COPIED off the page ("£", "GBP", "STG") — or, when it
+ * copied nothing, from a pound or dollar sign on a line total it quoted. A euro
+ * sign, "EUR", or nothing printed at all is null: euro, as before.
+ */
+export function foreignCurrencyOf(
+  printed: string | null,
+  lines: readonly Record<string, unknown>[],
+): string | null {
+  if (printed !== null && printed.trim() !== '') {
+    const p = printed.trim();
+    if (/€|\beur(o|os)?\b/i.test(p)) return null;
+    return p;
+  }
+  for (const line of lines) {
+    const raw = line['lineTotalPrinted'];
+    if (typeof raw !== 'string') continue;
+    if (raw.includes('£')) return '£';
+    if (raw.includes('$')) return '$';
+  }
+  return null;
+}
+
+/**
  * An invoice.
  *
  * Note what is NOT narrowed here, because it is not read: any price per unit or
@@ -464,16 +495,20 @@ export function validateInvoice(raw: unknown): InvoiceReply {
   if (!envelope.ok) return { kind: 'unresolved', reason: envelope.reason };
 
   const r = envelope.read;
+  const rawLines: readonly Record<string, unknown>[] = Array.isArray(r['lines'])
+    ? (r['lines'] as Record<string, unknown>[])
+    : [];
+  const foreign = foreignCurrencyOf(text(r['currencyPrinted']), rawLines);
 
   return {
     kind: 'read',
     read: {
       supplier: text(r['supplier']),
       invoiceDate: text(r['invoiceDate']),
-      lines: Array.isArray(r['lines'])
-        ? r['lines']
-            .map((l) => {
-              const line = l as Record<string, unknown>;
+      foreignCurrency: foreign,
+      lines: rawLines.length > 0
+        ? rawLines
+            .map((line): InvoiceLine | null => {
               const description = text(line['description']);
               if (description === null) return null;
 
@@ -496,6 +531,24 @@ export function validateInvoice(raw: unknown): InvoiceReply {
                */
               const printed = numeric(line['lineTotalPrinted']);
 
+              // A foreign page keeps the figure for him to SEE, and none for the costing.
+              if (foreign !== null) {
+                const raw = line['lineTotalPrinted'];
+                const shown =
+                  typeof raw === 'number' && Number.isFinite(raw)
+                    ? `${foreign} ${raw.toFixed(2)}`
+                    : typeof raw === 'string' && raw.trim() !== ''
+                      ? raw.trim()
+                      : null;
+                return {
+                  description,
+                  quantity: measured.quantity,
+                  unit: measured.unit,
+                  lineTotalCents: null,
+                  printedForeign: shown,
+                };
+              }
+
               return {
                 description,
                 quantity: measured.quantity,
@@ -504,12 +557,7 @@ export function validateInvoice(raw: unknown): InvoiceReply {
               };
             })
             .filter(
-              (l): l is {
-                description: string;
-                quantity: number | null;
-                unit: string | null;
-                lineTotalCents: number | null;
-              } => l !== null,
+(l): l is InvoiceLine => l !== null,
             )
         : [],
       uncertain: uncertainties(r['uncertain']),

@@ -49,6 +49,7 @@ const owner = { ingredients: [ingredient()], suppliers: [] };
 const read = (over: Partial<InvoiceRead> = {}): InvoiceRead => ({
   supplier: 'Musgrave',
   invoiceDate: '2026-08-20',
+  foreignCurrency: null,
   lines: [{ description: 'flour', quantity: 5, unit: 'kg', lineTotalCents: 4500 }],
   uncertain: [],
   ...over,

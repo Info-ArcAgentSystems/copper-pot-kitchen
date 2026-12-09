@@ -69,9 +69,12 @@ function useHasCamera(): boolean {
 export function PhotoSource({
   onFile,
   disabled,
+  acceptPdf = false,
 }: {
   onFile: (file: File) => void;
   disabled: boolean;
+  /** The invoice scanner also takes a PDF — shop receipts arrive as one. */
+  acceptPdf?: boolean;
 }): ReactNode {
   const hasCamera = useHasCamera();
 
@@ -137,7 +140,7 @@ export function PhotoSource({
         id={fileId}
         className="scan-button-input"
         type="file"
-        accept="image/*"
+        accept={acceptPdf ? 'image/*,application/pdf' : 'image/*'}
         disabled={disabled}
         onChange={take}
       />

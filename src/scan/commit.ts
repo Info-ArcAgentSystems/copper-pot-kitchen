@@ -39,6 +39,7 @@ import {
   creationsFromDraft,
   draftGaps,
   draftToJob,
+  coursesFromDraft,
   stubRecipe,
   type CreatedRecords,
   type JobSheetDraft,
@@ -345,8 +346,9 @@ export async function commitScannedDraft(
       created.push({ kind: 'property', what: name, ok: true });
     }
 
+    const courses = coursesFromDraft(draft);
     for (const name of wanted.recipes) {
-      const id = await recipeRepository(db).save(stubRecipe(name, kitchenId));
+      const id = await recipeRepository(db).save(stubRecipe(name, kitchenId, courses.get(name) ?? null));
 
       recipeIds.set(name, id);
       created.push({ kind: 'recipe', what: name, ok: true });

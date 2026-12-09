@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseDishQuantity } from '../../src/scan/dishQuantity';
+import { parseDishQuantity, splitDishNote } from '../../src/scan/dishQuantity';
 
 describe('a stated count comes off the name', () => {
   it('splits a leading "N x"', () => {
@@ -56,5 +56,35 @@ describe('a dish with no stated count is left exactly as written', () => {
 
   it('trims surrounding space', () => {
     expect(parseDishQuantity('  Chicken curry  ')).toEqual({ name: 'Chicken curry', portions: null });
+  });
+});
+
+describe('splitDishNote — the words ABOUT a dish come off its name, every one kept', () => {
+  const cases: [string, string, string | null][] = [
+    ['Chicken Curry Gluten Free', 'Chicken Curry', 'Gluten Free'],
+    ['Pancakes Regular', 'Pancakes', 'Regular'],
+    ['Pancakes - Gluten Free', 'Pancakes', 'Gluten Free'],
+    ['Pancakes, GF', 'Pancakes', 'GF'],
+    ['Brownie gluten free vegan', 'Brownie', 'gluten free, vegan'],
+    [
+      'Small portion of Beef Bourguignon (majority wanted curry)',
+      'Beef Bourguignon',
+      'Small portion, majority wanted curry',
+    ],
+    ['Few portions chicken goujons', 'chicken goujons', 'Few portions'],
+  ];
+  it.each(cases)('%s → %s / %s', (raw, name, note) => {
+    expect(splitDishNote(raw)).toEqual({ name, note });
+  });
+
+  it('leaves a line with no note exactly as written', () => {
+    for (const s of ['Vegetable Lasagne', 'Full Irish', 'Cheesecake', 'Beef Bourguignon']) {
+      expect(splitDishNote(s)).toEqual({ name: s, note: null });
+    }
+  });
+
+  it('never strips a dish down to nothing — "Vegan" alone is the dish', () => {
+    expect(splitDishNote('Vegan')).toEqual({ name: 'Vegan', note: null });
+    expect(splitDishNote('(tbc)')).toEqual({ name: '(tbc)', note: null });
   });
 });

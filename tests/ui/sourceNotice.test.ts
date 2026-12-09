@@ -126,7 +126,7 @@ const GATED = [
    * so, rather than an empty picker reading as "no recipes yet".
    */
   { file: 'features/setup/SavedMenus.tsx', reads: 1, title: null, whole: false, gate: 'self' },
-  { file: 'features/scan/ScanJobSheet.tsx', reads: 4, title: null, whole: false, gate: 'PhotoGate' },
+  { file: 'features/scan/ScanJobSheet.tsx', reads: 5, title: null, whole: false, gate: 'PhotoGate' },
   { file: 'features/scan/ScanRecipeCard.tsx', reads: 1, title: null, whole: false, gate: 'PhotoGate' },
   { file: 'features/scan/ScanMenu.tsx', reads: 1, title: null, whole: false, gate: 'PhotoGate' },
   { file: 'features/scan/ScanInvoice.tsx', reads: 2, title: null, whole: false, gate: 'PhotoGate' },

@@ -407,3 +407,18 @@ describe('a recipe with nothing in it is MARKED, not dropped', () => {
     expect(lines?.[0]?.stub).toBeNull();
   });
 });
+
+describe('the dish note on the job reaches its share of the prep line', () => {
+  it('adds that job’s note for THIS dish only', () => {
+    const noted = job('j1', 'c1', {
+      dishes: [
+        { id: 'd1' as never, jobId: 'j1' as JobId, recipeId: 'lasagne' as RecipeId, portions: 18, note: 'gluten free', position: 0 },
+        { id: 'd2' as never, jobId: 'j1' as JobId, recipeId: 'curry' as RecipeId, portions: 18, note: 'mild', position: 1 },
+      ],
+    });
+    const [line] = view([day()], [], [noted, job('j2', 'c2'), job('j3', 'c3')]).days[0]!.lines;
+    expect(line?.allocations[0]?.label).toMatch(/Nolan.* — gluten free$/);
+    expect(line?.allocations[0]?.label).not.toContain('mild');
+    expect(line?.allocations[1]?.label).not.toContain('—');
+  });
+});

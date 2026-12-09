@@ -46,6 +46,7 @@
 import { useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import {
+  clientRateRepository,
   customerRepository,
   propertyRepository,
   menuTemplateRepository,
@@ -79,6 +80,8 @@ import {
   type PageJob,
 } from '../../scan/page';
 import { parseJobSheet } from '../../scan/parseImage';
+import { COURSE_CHOICES, courseQuestions, serviceTypeChoices, setCourse } from '../../scan/pageAnswers';
+import { distinctNames } from '../../ui/suggestions';
 import { matchByName } from '../../engine/nameMatch';
 import { menuFor, menuToSave, ownSpelling, savedMenus, serviceTypeFromMenus } from '../../engine/menus';
 import { SaveAsMenu } from '../setup/SaveAsMenu';
@@ -91,6 +94,7 @@ import { useAsync } from '../../ui/useAsync';
 import { useKitchen } from '../../auth/kitchenState';
 import type { DataSource } from '../../ui/sourceState';
 import type {
+  Course,
   Customer,
   MenuTemplate,
   DietarySeverity,
@@ -202,6 +206,10 @@ export function ScanJobSheet(): ReactNode {
   const properties = useAsync(() => propertyRepository(db).list(), []);
   const recipes = useAsync(() => recipeRepository(db).list(), []);
   const menus = useAsync(() => menuTemplateRepository(db).list(), []);
+  /** His rate card — the service types offered to a booking that names none. */
+  const rates = useAsync(() => clientRateRepository(db).list(), []);
+  /** A service type typed in the "Needs you" list, per job, before he sets it. */
+  const [typedType, setTypedType] = useState<ReadonlyMap<number, string>>(new Map());
 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -252,9 +260,19 @@ export function ScanJobSheet(): ReactNode {
       state: menus.state,
       reload: menus.reload,
     },
+    {
+      what: 'your rate card',
+      why: 'a booking with no service type written is offered the types your rate card prices',
+      state: rates.state,
+      reload: rates.reload,
+    },
   ];
 
   const menuList: readonly MenuTemplate[] = menus.state.status === 'ready' ? menus.state.data : [];
+  const knownTypes: readonly string[] = distinctNames(
+    rates.state.status === 'ready' ? rates.state.data.map((r) => r.serviceType) : [],
+    menuList.map((m) => m.serviceType),
+  );
 
   /** A typed service type, or null when the box is blank. */
   const parseTextOrNull = (v: string): string | null => (v.trim() === '' ? null : v.trim());
@@ -533,6 +551,66 @@ export function ScanJobSheet(): ReactNode {
         );
       }
 
+      /*
+       * NO SERVICE TYPE WRITTEN. It is what the job is priced by, so a job
+       * saved without one silently never prices — and he used to find out in
+       * the Jobs list, a job at a time. Asked here instead: his own types as
+       * buttons, the one his saved menus point to first, or a box to type one.
+       * Doesn't stop the save.
+       */
+      if (job.draft.serviceType.trim() === '') {
+        const ids = dishIds(job);
+        const fromMenus = ids === null ? null : serviceTypeFromMenus(ids, menuList);
+        const choices = serviceTypeChoices(page, at, knownTypes);
+        const ordered =
+          fromMenus === null ? choices : [fromMenus, ...choices.filter((c) => c !== fromMenus)];
+        const typed = typedType.get(at) ?? '';
+        items.push(
+          <li key={`type-${at}`} className="scan-need">
+            <p className="scan-need-who">{who} · service type</p>
+            <p className="scan-need-what">No service type is written — it is what the job is priced by.</p>
+            {fromMenus !== null && (
+              <p className="muted">These dishes are all on your {fromMenus} menu.</p>
+            )}
+            <div className="scan-need-actions">
+              {ordered.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={t === fromMenus ? 'primary' : undefined}
+                  onClick={() => patchJob(at, { serviceType: t })}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div className="scan-need-actions scan-need-type">
+              <Field
+                label={ordered.length === 0 ? 'Type the service' : 'Or type another'}
+                autoComplete="off"
+                value={typed}
+                onChange={(v) => setTypedType((m) => new Map(m).set(at, v))}
+              />
+              <button
+                type="button"
+                className="sm"
+                disabled={typed.trim() === ''}
+                onClick={() => {
+                  patchJob(at, { serviceType: typed.trim() });
+                  setTypedType((m) => {
+                    const next = new Map(m);
+                    next.delete(at);
+                    return next;
+                  });
+                }}
+              >
+                Set
+              </button>
+            </div>
+          </li>,
+        );
+      }
+
       for (const gap of jobGaps(page, at, recipeList)) {
         if (gap.field === HEADER_DATE_FIELD) continue;
 
@@ -563,6 +641,38 @@ export function ScanJobSheet(): ReactNode {
                   Add a dish
                 </button>
                 {menuButton(at, job)}
+                {/* "B.B.Q" and nothing under it: the service IS the dish he
+                    cooks. One tap makes it the job's dish — a recipe by that
+                    name is created (or matched) like any other line. */}
+                {menuButton(at, job) === null && job.draft.serviceType.trim() !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const said = job.draft.serviceType.trim();
+                      const found = matchByName(recipeList, said);
+                      patchJob(at, {
+                        menuToBeDecided: false,
+                        dishes: [
+                          {
+                            read: said,
+                            matches: found.length > 1 ? found.map((r) => r.name) : [],
+                            choice:
+                              found.length === 1 && found[0] !== undefined
+                                ? { kind: 'existing', id: found[0].id, name: found[0].name }
+                                : found.length > 1
+                                  ? { kind: 'none' }
+                                  : { kind: 'create', name: said },
+                            portions: null,
+                            note: null,
+                            course: null,
+                          },
+                        ],
+                      });
+                    }}
+                  >
+                    Add “{job.draft.serviceType.trim()}” as the dish
+                  </button>
+                )}
                 <button type="button" onClick={() => patchJob(at, { menuToBeDecided: true })}>
                   Menu to be decided
                 </button>
@@ -588,6 +698,34 @@ export function ScanJobSheet(): ReactNode {
         );
       }
     });
+
+    /*
+     * A NEW dish's course. A recipe created with none can't be split across a
+     * buffet or put in the right column of the prep sheet, and he used to set
+     * it later in Recipes, one by one. Asked once per dish name for the whole
+     * page; his tap goes on the recipe the save creates. Doesn't stop the save.
+     */
+    for (const q of courseQuestions(page)) {
+      items.push(
+        <li key={`course-${q.name}`} className="scan-need">
+          <p className="scan-need-who">
+            New dish · Job{q.jobs.length === 1 ? '' : 's'} {q.jobs.map((j) => j + 1).join(', ')}
+          </p>
+          <p className="scan-need-what">Which course is “{q.name}”?</p>
+          <div className="scan-need-actions">
+            {COURSE_CHOICES.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setPage((p) => (p === null ? null : setCourse(p, q.name, c.value)))}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </li>,
+      );
+    }
 
     if (items.length === 0) return null;
 
@@ -895,6 +1033,41 @@ export function ScanJobSheet(): ReactNode {
                     hint={typedDishHint(dish.choice)}
                   />
                 )}
+              {/* What the sheet wrote ABOUT the dish — kept off its name. */}
+              <Field
+                label="Note on this dish"
+                autoComplete="off"
+                value={dish.note ?? ''}
+                onChange={(v) =>
+                  patchJob(at, {
+                    dishes: d.dishes.map((x, j) => (j === i ? { ...x, note: v === '' ? null : v } : x)),
+                  })
+                }
+                hint={
+                  dish.note !== undefined && dish.note !== null && dish.read !== null
+                    ? 'Taken off the dish name so it matches your recipe. Saved with the dish on this job.'
+                    : undefined
+                }
+              />
+              {dish.choice.kind === 'create' && (
+                <ChoiceField
+                  label="Course for the new recipe"
+                  value={dish.course ?? ''}
+                  options={[{ value: '', label: 'Not set' }, ...COURSE_CHOICES]}
+                  onChange={(v) =>
+                    setPage((p) =>
+                      p === null
+                        ? null
+                        : v === ''
+                          ? withJob(p, at, (dd) => ({
+                              ...dd,
+                              dishes: dd.dishes.map((x, j) => (j === i ? { ...x, course: null } : x)),
+                            }))
+                          : setCourse(p, createdName(dish.choice.kind === 'create' ? dish.choice.name : ''), v as Course),
+                    )
+                  }
+                />
+              )}
               <button
                 className="sm"
                 type="button"

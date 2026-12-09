@@ -246,18 +246,25 @@ becomes food ordered for the wrong number of people, and once saved it is indist
 from something the owner wrote himself. A null costs him ten seconds; a guess costs a job.
 
 In particular:
-- Copy the page's title line into pageHeader, verbatim — it often carries the month and year.
-- Copy each booking's day exactly as written into dayWritten. Give serviceDate only when
+- Copy the page's title line into pageHeader, verbatim — it often carries the month and year
+  ("WEEKEND 20/21 DEC 2026"). Always fill it when the page has a title; it is how every date
+  on the page is worked out.
+- Copy each booking's day exactly as written into dayWritten ("SAT 21ST", "FRI. 20TH"). Always
+  fill it when the booking line gives a day — put only the day there, and the time in
+  timeWording. Give serviceDate only when
   that one line states a complete date. Do NOT work a date out by combining a line with the
   title or with another line; the app does that itself and asks the owner to confirm it.
 - A guest count is a bare number ONLY when nothing is attached to it. "16ppl", "a few",
   "approx 20", "20-25", or anything you are reading through a smudge goes in guestsWording,
   verbatim, and guests stays null. Never take the middle of a range.
-- A time is HH:MM only when one plain time is written. Two times written together (7 and
-  7.30pm with a slash between them) is not one time: serviceTime is null and the wording goes
-  in timeWording.
+- Always copy the time exactly as written into timeWording. serviceTime is HH:MM only when one
+  plain time is written. Two times written together ("7/7.30PM", "7 or 7.30") is NOT one
+  time: serviceTime MUST be null. Do not pick the later one, the earlier one, or either.
 - Words for the STYLE of service (BBQ, B.B.Q, buffet, canapes) are serviceType, not dishes.
-- Copy a dish exactly as written, including any count beside it ("10 x Full Irish").
+- Copy a dish exactly as written, letter for letter, including any count beside it ("10 x Full
+  Irish") and any words written on the same line about it ("gluten free", "(majority wanted
+  curry)", "small portion of"). Never translate a dish name or swap it for another spelling:
+  "Beef Bourguignon" stays "Beef Bourguignon", never "Beef Burgundy".
 - Dietary notes are copied word for word, including any number in them. Do not turn "3
   vegetarians" into a count of anything: one guest can be vegetarian and coeliac at once, so
   these numbers do not add up and are not yours to add.

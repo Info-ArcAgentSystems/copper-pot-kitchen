@@ -325,6 +325,37 @@ export interface PageDraft {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HH_MM = /^\d{2}:\d{2}$/;
 
+/** A weekday or an ordinal day ("SAT", "21ST") somewhere in a line. */
+const DAY_IN_LINE = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\b|\b\d{1,2}(?:st|nd|rd|th)\b/i;
+
+/**
+ * The day as the booking line wrote it. `dayWritten` when the read gave it;
+ * otherwise the first of the sitting's OTHER verbatim fields that carries one.
+ *
+ * Found on a real scan: the same sheet read twice gave "SAT 21ST" in
+ * `dayWritten` the first time and in the time wording the second ("SAT 21ST AT
+ * 9.30AM"), so every date came back empty. Still copied text, still checked
+ * against the title and confirmed by him — just looked for where it landed.
+ */
+export function dayLineOf(sitting: SittingRead): string | null {
+  if (sitting.dayWritten !== null && sitting.dayWritten.trim() !== '') return sitting.dayWritten;
+  for (const field of [sitting.timeWording, sitting.guestsWording, sitting.notes]) {
+    if (field !== null && DAY_IN_LINE.test(field)) return field;
+  }
+  return null;
+}
+
+/**
+ * The page title. `pageHeader` when the read gave it; otherwise the first
+ * unplaced line or uncertain reading that states a month and year — the title
+ * sometimes lands there instead. Never built from today's date.
+ */
+export function titleOf(page: PageRead): string | null {
+  if (page.pageHeader !== null && monthYearFromHeader(page.pageHeader) !== null) return page.pageHeader;
+  const candidates = [...page.unplaced, ...page.uncertain.map((u) => u.saw ?? '')];
+  return candidates.find((c) => monthYearFromHeader(c) !== null) ?? page.pageHeader;
+}
+
 /** One sitting as the single-sheet read the review already understands. */
 export function sittingToRead(
   page: PageRead,
@@ -334,12 +365,22 @@ export function sittingToRead(
 ): { read: JobSheetRead; meta: SittingMeta } {
   const lineDate =
     sitting.serviceDate !== null && ISO_DATE.test(sitting.serviceDate) ? sitting.serviceDate : null;
-  const headerDate = lineDate === null ? dateFromHeader(sitting.dayWritten, page.pageHeader) : null;
+  const dayWritten = dayLineOf(sitting);
+  const headerDate = lineDate === null ? dateFromHeader(dayWritten, titleOf(page)) : null;
   const serviceDate = lineDate ?? headerDate?.date ?? null;
 
-  const lineTime =
+  /*
+   * TWO TIMES WRITTEN IS A QUESTION, WHATEVER THE READ SAYS. The model is told
+   * to leave serviceTime null for "7/7.30PM", and once it did not: it returned
+   * 19:30 and the review saved a time nobody chose. The wording is the
+   * evidence, so it decides — two readable times in it always become a
+   * question, and a serviceTime that came with them is set aside.
+   */
+  const wordedTimes = timesFromWording(sitting.timeWording);
+  const plainTime =
     sitting.serviceTime !== null && HH_MM.test(sitting.serviceTime) ? sitting.serviceTime : null;
-  const times = lineTime === null ? timesFromWording(sitting.timeWording) : [];
+  const lineTime = wordedTimes.length >= 2 ? null : plainTime;
+  const times = lineTime === null ? wordedTimes : [];
   // One plain time in the wording is a reading, exactly like "16ppl". Two is a
   // question for the owner, and stays unanswered here.
   const serviceTime = lineTime ?? (times.length === 1 ? (times[0] ?? null) : null);
@@ -364,7 +405,7 @@ export function sittingToRead(
     },
     meta: {
       block: blockIndex,
-      dayWritten: sitting.dayWritten,
+      dayWritten,
       dateFrom: lineDate !== null ? 'sheet' : headerDate !== null ? 'header' : null,
       headerDate,
       timeWording: sitting.timeWording,
@@ -409,7 +450,7 @@ export function draftPage(
   });
 
   return {
-    header: page.pageHeader,
+    header: titleOf(page),
     jobs,
     unplaced: page.unplaced,
     uncertain: page.uncertain,

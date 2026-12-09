@@ -118,6 +118,14 @@ export function buildPackingView(
 
       const food: PackingLine[] = dishes.map((d) => {
         const recipe = recipeById.get(d.recipeId);
+        const warning =
+          recipe === undefined
+            ? 'this dish has no recipe — check it in Recipes'
+            : d.portions === null
+              ? 'portions not set — check before packing'
+              : null;
+        // His note on this dish for this job ("gluten free") rides beside any warning.
+        const own = d.note === null || d.note.trim() === '' ? null : d.note.trim();
 
         return {
           itemKey: foodKey(d.recipeId),
@@ -125,12 +133,7 @@ export function buildPackingView(
           // dropped line is a dish silently never packed.
           label: recipe?.name ?? 'Dish with no recipe',
           portions: d.portions,
-          note:
-            recipe === undefined
-              ? 'this dish has no recipe — check it in Recipes'
-              : d.portions === null
-                ? 'portions not set — check before packing'
-                : null,
+          note: own === null ? warning : warning === null ? own : `${own} · ${warning}`,
           done: isDone(job.id, foodKey(d.recipeId)),
         };
       });

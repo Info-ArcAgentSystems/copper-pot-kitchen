@@ -49,3 +49,67 @@ export function parseDishQuantity(raw: string): ParsedDish {
 
   return { name: text, portions: null };
 }
+
+/**
+ * A dish line with the words that are ABOUT the dish taken off its name.
+ *
+ * Job sheets write notes on the dish line itself: "Chicken Curry gluten free",
+ * "Pancakes regular", "Small portion of Beef Bourguignon (majority wanted
+ * curry)". Saved as written, every one of those became its own recipe — a
+ * second "Pancakes", a "Chicken Curry Gluten Free" that never matches "Chicken
+ * Curry" — and the note itself was lost inside a name nobody reads twice.
+ *
+ * So the note comes off and rides with the dish on the job instead:
+ *
+ *   "(...)" anywhere                       → note, the words inside the brackets
+ *   "small portion of" / "few portions of" → note, at the front
+ *   a trailing dietary or variant word     → note ("gluten free", "GF", "vegan",
+ *                                            "regular"…), with any "-" or ","
+ *                                            before it
+ *
+ * NOTHING IS DROPPED AND NOTHING IS REWORDED. Every word taken off the name is
+ * in the note, as written; the name keeps the rest exactly. A line with no such
+ * words comes back unchanged with a null note. This is vocabulary for reading a
+ * line — like "ppl" and "pax" for a guest count — not a list of dishes.
+ */
+export interface DishWithNote {
+  readonly name: string;
+  readonly note: string | null;
+}
+
+const LEADING_NOTE = /^((?:a\s+)?(?:small|few|couple(?:\s+of)?)\s+portions?)(?:\s+of)?\s+/i;
+const TRAILING_NOTE =
+  /[\s,\-–]+(gluten[\s-]?free|dairy[\s-]?free|nut[\s-]?free|egg[\s-]?free|lactose[\s-]?free|gf|df|vegetarian|veggie|vegan|coeliac|celiac|halal|kosher|regular|normal|standard|plain)\s*$/i;
+
+export function splitDishNote(raw: string): DishWithNote {
+  let name = raw.trim().replace(/\s+/g, ' ');
+  const notes: string[] = [];
+
+  // Brackets first: "Beef Bourguignon (majority wanted curry)".
+  name = name.replace(/\s*\(([^()]*)\)\s*/g, (_m, inner: string) => {
+    if (inner.trim() !== '') notes.push(inner.trim());
+    return ' ';
+  });
+  name = name.trim();
+
+  const lead = LEADING_NOTE.exec(name);
+  if (lead !== null && name.length > lead[0].length) {
+    notes.unshift((lead[1] ?? '').trim());
+    name = name.slice(lead[0].length).trim();
+  }
+
+  // Trailing words, possibly several ("Brownie gluten free vegan").
+  const trailing: string[] = [];
+  for (let m = TRAILING_NOTE.exec(name); m !== null; m = TRAILING_NOTE.exec(name)) {
+    const rest = name.slice(0, m.index).trim();
+    if (rest === '') break; // "Vegan" alone is the dish, not a note on nothing
+    trailing.unshift((m[1] ?? '').trim());
+    name = rest;
+  }
+  notes.push(...trailing);
+
+  name = name.replace(/[\s,\-–]+$/, '').trim();
+  if (name === '') return { name: raw.trim(), note: null };
+
+  return { name, note: notes.length === 0 ? null : notes.join(', ') };
+}

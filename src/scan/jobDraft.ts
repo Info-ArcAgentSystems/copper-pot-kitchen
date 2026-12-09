@@ -31,6 +31,7 @@
  */
 
 import type {
+  Course,
   CustomerId,
   DietarySeverity,
   IsoDate,
@@ -78,6 +79,18 @@ export interface NameDraft {
  */
 export interface DishDraft extends NameDraft {
   readonly portions: number | null;
+  /**
+   * What the sheet wrote on the dish line ABOUT the dish ("gluten free",
+   * "regular", "small portion"), saved as the dish's note on the job. His to
+   * edit; never folded back into the recipe's name.
+   */
+  readonly note?: string | null;
+  /**
+   * The course a recipe CREATED by this save is created with — his tap on the
+   * review, never inferred from the dish name (Rule 1). Null leaves it unset.
+   * Ignored for a dish that picks an existing recipe.
+   */
+  readonly course?: Course | null;
 }
 
 /**
@@ -244,7 +257,12 @@ export function draftFromReview(review: JobSheetReview): JobSheetDraft {
      * said "a few" and 18 was his answer to it.
      */
     guestsWording: review.gaps.find((g) => g.field === 'guests')?.saw ?? null,
-    dishes: review.dishes.map((d) => ({ ...nameDraft(d.resolved), portions: d.portions })),
+    dishes: review.dishes.map((d) => ({
+      ...nameDraft(d.resolved),
+      portions: d.portions,
+      note: d.note ?? null,
+      course: null,
+    })),
     dietaries: review.dietaries.map((d) => ({
       wording: d.wording,
       dietType: '',
@@ -377,6 +395,21 @@ export function draftGaps(draft: JobSheetDraft): readonly Gap[] {
 /** Deduplicated, in sheet order — a sheet listing a dish twice creates it once. */
 const creations = (names: readonly string[]): readonly string[] => [...new Set(names)];
 
+/**
+ * The course each recipe this save CREATES will carry — from his taps on the
+ * review. The first dish on the draft that names a course for a name wins;
+ * a name nobody gave a course to is absent and is created with none.
+ */
+export function coursesFromDraft(draft: JobSheetDraft): ReadonlyMap<string, Course> {
+  const out = new Map<string, Course>();
+  for (const dish of draft.dishes) {
+    if (dish.choice.kind !== 'create' || dish.course === undefined || dish.course === null) continue;
+    const name = createdName(dish.choice.name);
+    if (!out.has(name)) out.set(name, dish.course);
+  }
+  return out;
+}
+
 export function creationsFromDraft(draft: JobSheetDraft): Creations {
   const toCreate = (name: NameDraft): readonly string[] =>
     name.choice.kind === 'create' ? [createdName(name.choice.name)] : [];
@@ -467,7 +500,8 @@ export function draftToJob(
        * always has. Zero is never produced — it would mean "make none".
        */
       portions: dish.portions,
-      note: null,
+      // The sheet's own words about this dish, as he left them on the review.
+      note: dish.note === undefined || dish.note === null || dish.note.trim() === '' ? null : dish.note.trim(),
       position,
     });
   });
@@ -544,12 +578,13 @@ export function draftToJob(
  * from a dish name would be business data in `src/` (Rule 1) and would enter it
  * into a buffet split it was never part of.
  */
-export function stubRecipe(name: string, kitchenId: KitchenId): Recipe {
+export function stubRecipe(name: string, kitchenId: KitchenId, course: Course | null = null): Recipe {
   return {
     id: '' as RecipeId,
     kitchenId,
     name,
-    course: null,
+    // Null unless HE tapped one on the review — never inferred from the name.
+    course,
     yieldType: 'per_person',
     portionsPerBatch: null,
     batchUnit: null,

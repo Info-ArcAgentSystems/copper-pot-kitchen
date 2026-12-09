@@ -32,7 +32,7 @@
  */
 
 import { matchByName } from '../engine/nameMatch';
-import { parseDishQuantity } from './dishQuantity';
+import { parseDishQuantity, splitDishNote } from './dishQuantity';
 import type { Customer, Property, Recipe } from '../engine/types';
 
 /**
@@ -103,6 +103,12 @@ export interface OwnerData {
 export interface ReviewedDish {
   readonly resolved: Resolved<Recipe>;
   readonly portions: number | null;
+  /**
+   * Words the sheet wrote ON the dish line about the dish — "gluten free",
+   * "regular", "(majority wanted curry)" — taken off the name so the name
+   * matches his recipe, and kept here so they reach the job. Null when none.
+   */
+  readonly note?: string | null;
 }
 
 export interface JobSheetReview {
@@ -149,9 +155,15 @@ export function reviewJobSheet(read: JobSheetRead, owner: OwnerData): JobSheetRe
   // which would never match the one he has and would fragment the library into a
   // new recipe per headcount. The count is read, not invented, and rides along
   // in `portions` to become the dish's own count on the job.
+  //
+  // Then any NOTE on the line ("gluten free", "regular", "(majority wanted
+  // curry)") comes off the same way, for the same reason: "Pancakes Regular"
+  // must match "Pancakes", not become a second pancake recipe. The words are
+  // kept, verbatim, as the dish's note on the job.
   const dishes: ReviewedDish[] = read.dishes.map((d) => {
-    const { name, portions } = parseDishQuantity(d);
-    return { resolved: resolve(owner.recipes, name), portions };
+    const { name: counted, portions } = parseDishQuantity(d);
+    const { name, note } = splitDishNote(counted);
+    return { resolved: resolve(owner.recipes, name), portions, note };
   });
 
   const gaps: Gap[] = [];

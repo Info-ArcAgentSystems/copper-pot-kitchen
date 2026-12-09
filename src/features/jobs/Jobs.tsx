@@ -272,6 +272,8 @@ interface DishDraft {
   key: string;
   recipeId: string;
   portions: string;
+  /** "gluten free", "small portion" — the dish's note on this job. Kept on save. */
+  note: string;
 }
 
 interface DietaryDraft {
@@ -430,6 +432,7 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
       key: newKey(),
       recipeId: d.recipeId,
       portions: d.portions === null ? '' : String(d.portions),
+      note: d.note ?? '',
     })),
   );
   const [dietaries, setDietaries] = useState<DietaryDraft[]>(
@@ -471,7 +474,8 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
         recipeId: d.recipeId as RecipeId,
         // Blank means "let the guest count decide" — applyBuffetSplit derives it.
         portions: d.portions.trim() === '' ? null : Number(d.portions),
-        note: null,
+        // Before this was kept, saving the form wiped every note a scan had put on.
+        note: d.note.trim() === '' ? null : d.note.trim(),
         position,
       }));
 
@@ -777,7 +781,7 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
                 className="primary"
                 onClick={() =>
                   setDishes(
-                    saved.recipeIds.map((recipeId) => ({ key: newKey(), recipeId, portions: '' })),
+                    saved.recipeIds.map((recipeId) => ({ key: newKey(), recipeId, portions: '', note: '' })),
                   )
                 }
               >
@@ -803,6 +807,13 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
               numeric
               hint={portionsHint(recipeById.get(d.recipeId))}
             />
+            <Field
+              label="Note"
+              value={d.note}
+              onChange={(v) => patchDish(d.key, { note: v })}
+              autoComplete="off"
+              hint="Shown on prep and packing for this job — e.g. “gluten free”."
+            />
             <button
               className="sm"
               type="button"
@@ -815,7 +826,7 @@ function JobForm({ job, done }: { job: Job | null; done: (said?: string) => void
 
         <button
           type="button"
-          onClick={() => setDishes((all) => [...all, { key: newKey(), recipeId: '', portions: '' }])}
+          onClick={() => setDishes((all) => [...all, { key: newKey(), recipeId: '', portions: '', note: '' }])}
         >
           Add a dish
         </button>

@@ -31,7 +31,7 @@ import {
   type SittingRead,
 } from '../../src/scan/page';
 import { validatePage } from '../../src/scan/parseImage';
-import { creationsFromDraft } from '../../src/scan/jobDraft';
+import { coursesFromDraft, creationsFromDraft, draftToJob, stubRecipe } from '../../src/scan/jobDraft';
 import { phoneAction, phoneDigits, setNewCustomerPhone } from '../../src/scan/page';
 import type {
   Customer,
@@ -346,12 +346,144 @@ describe('Tranquility House — two bookings on the same day, no page title', ()
   it('splits counts at either end of a dish and leaves count-less dishes whole', () => {
     expect(breakfast?.draft.dishes.map((d) => d.portions)).toEqual([5, 10, 2]);
     expect(dinner?.draft.dishes.map((d) => [d.read, d.portions])).toEqual([
-      ['Chicken Curry Gluten Free', null],
-      ['Small portion of Beef Bourguignon (majority wanted curry)', null],
+      ['Chicken Curry', null],
+      ['Beef Bourguignon', null],
       ['Vegetable Lasagne', 6],
       ['Cheesecake', null],
-      ['Raspberry Brownie Gluten Free', null],
+      ['Raspberry Brownie', null],
     ]);
+  });
+
+  it('takes the notes off the dish names and keeps every word of them', () => {
+    expect(dinner?.draft.dishes.map((d) => d.note)).toEqual([
+      'Gluten Free',
+      'Small portion, majority wanted curry',
+      null,
+      null,
+      'Gluten Free',
+    ]);
+    expect(breakfast?.draft.dishes.map((d) => [d.read, d.note])).toEqual([
+      ['Full Irish', null],
+      ['Pancakes', 'Regular'],
+      ['Pancakes', 'Gluten Free'],
+    ]);
+  });
+
+  it('creates ONE Pancakes recipe for "Pancakes Regular" and "Pancakes Gluten Free"', () => {
+    const job = breakfast;
+    if (job === undefined) throw new Error('no breakfast job');
+    expect(creationsFromDraft(job.draft).recipes).toEqual(['Full Irish', 'Pancakes']);
+  });
+
+  it('saves each dish note on the job', () => {
+    const job = dinner;
+    if (job === undefined) throw new Error('no dinner job');
+    const created = {
+      customerId: 'c' as CustomerId,
+      propertyId: 'p' as PropertyId,
+      recipeIds: new Map(
+        creationsFromDraft(job.draft).recipes.map((r, i) => [r, `r${i}` as RecipeId]),
+      ),
+    };
+    const saved = draftToJob({ ...job.draft, serviceDate: '2026-12-20' }, created);
+    if (!saved.ok) throw new Error(saved.gaps.map((g) => g.label).join('; '));
+    expect(saved.job.dishes.map((d) => d.note)).toEqual([
+      'Gluten Free', 'Small portion, majority wanted curry', null, null, 'Gluten Free',
+    ]);
+  });
+});
+
+describe('a re-read that put the day and title in other fields', () => {
+  /*
+   * The same Tranquility sheet, read a second time: the model put "SAT 21ST"
+   * in the time wording and the title in unplaced. Every date came back empty.
+   */
+  const page = draftPage(
+    {
+      pageHeader: null,
+      blocks: [
+        {
+          customer: 'Mary', property: 'Tranquility House', phone: null,
+          sittings: [sitting({ timeWording: 'SAT 21ST AT 9.30AM', guestsWording: '17PPL' })],
+        },
+      ],
+      unplaced: ['WEEKEND 20/21 DEC 2026'],
+      uncertain: [],
+    },
+    empty,
+    ids,
+  );
+
+  it('finds the title in unplaced and the day in the time wording', () => {
+    expect(page.header).toBe('WEEKEND 20/21 DEC 2026');
+    expect(page.jobs[0]?.draft.serviceDate).toBe('2026-12-21');
+    expect(page.jobs[0]?.meta.dayWritten).toBe('SAT 21ST AT 9.30AM');
+    expect(page.jobs[0]?.meta.dateFrom).toBe('header');
+  });
+
+  it('builds no date from a title with no month and year', () => {
+    const p = draftPage(
+      { ...PANDORAS, pageHeader: null, unplaced: ['bring extra plates'] },
+      empty,
+      ids,
+    );
+    expect(p.jobs.map((j) => j.draft.serviceDate)).toEqual(['', '']);
+  });
+});
+
+describe('two times written is a question, whatever the read said', () => {
+  it('sets aside a serviceTime the model picked from "7/7.30PM"', () => {
+    const p = draftPage(
+      {
+        ...PANDORAS,
+        blocks: [
+          {
+            customer: 'Aoife', property: 'Pandoras Cottage', phone: null,
+            sittings: [sitting({ dayWritten: 'FRI. 20TH', serviceTime: '19:30', timeWording: '7/7.30PM' })],
+          },
+        ],
+      },
+      empty,
+      ids,
+    );
+    const job = p.jobs[0];
+    expect(job?.draft.serviceTime).toBe('');
+    expect(job !== undefined && timeQuestion(job)).toEqual(['19:00', '19:30']);
+  });
+
+  it('still takes one plain time the read gave', () => {
+    const p = draftPage(
+      {
+        ...PANDORAS,
+        blocks: [
+          {
+            customer: 'Aoife', property: null, phone: null,
+            sittings: [sitting({ dayWritten: 'SUN. 22ND', serviceTime: '10:00', timeWording: '10am' })],
+          },
+        ],
+      },
+      empty,
+      ids,
+    );
+    expect(p.jobs[0]?.draft.serviceTime).toBe('10:00');
+  });
+});
+
+describe('the course of a new recipe is his tap, and reaches the recipe', () => {
+  it('carries the course to the created recipe, and none when untouched', () => {
+    const page = draftPage(TRANQUILITY, empty, ids);
+    const job = page.jobs[0];
+    if (job === undefined) throw new Error('no job');
+    const draft = {
+      ...job.draft,
+      dishes: job.draft.dishes.map((d) =>
+        d.choice.kind === 'create' && d.choice.name === 'Pancakes' ? { ...d, course: 'breakfast' as const } : d,
+      ),
+    };
+    const courses = coursesFromDraft(draft);
+    expect([...courses]).toEqual([['Pancakes', 'breakfast']]);
+    expect(stubRecipe('Pancakes', KITCHEN, courses.get('Pancakes') ?? null).course).toBe('breakfast');
+    expect(stubRecipe('Full Irish', KITCHEN, courses.get('Full Irish') ?? null).course).toBeNull();
   });
 });
 

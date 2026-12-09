@@ -371,3 +371,21 @@ describe('gap flags — the shared vocabulary', () => {
     }
   });
 });
+
+describe('the dish note on the job reaches the packing line', () => {
+  it('shows his note, and keeps any warning beside it', () => {
+    const { jobs } = view([
+      job('j1', {
+        guests: null,
+        dishes: [
+          { ...dish('lasagne', 18), note: 'gluten free' },
+          { ...dish('lasagne', null, 1), note: 'small portion' },
+        ],
+      }),
+    ]);
+    expect(jobs[0]?.food.map((f) => f.note)).toEqual([
+      'gluten free',
+      'small portion · portions not set — check before packing',
+    ]);
+  });
+});

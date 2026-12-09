@@ -195,7 +195,10 @@ function summaryOf(job: PageJob): string {
   const menu =
     d.dishes.length > 0 ? null : d.menuToBeDecided === true ? 'menu to be decided' : 'no menu yet';
 
-  return [d.serviceType.trim() || null, time, guests, menu].filter((p) => p !== null).join(' · ');
+  // Said, not left blank: a job with no service type is a job that won't price.
+  const type = d.serviceType.trim() !== '' ? d.serviceType.trim() : 'no service type — won’t price';
+
+  return [type, time, guests, menu].filter((p) => p !== null).join(' · ');
 }
 
 export function ScanJobSheet(): ReactNode {
@@ -1173,6 +1176,10 @@ export function ScanJobSheet(): ReactNode {
               <li key={i}>
                 <span>
                   {dish.choice.kind === 'none' ? (dish.read ?? 'A dish to choose') : dish.choice.name}
+                  {/* "Pancakes × 10" and "Pancakes × 2" told apart by their notes. */}
+                  {dish.note !== undefined && dish.note !== null && dish.note.trim() !== '' && (
+                    <span className="muted scan-dish-note"> — {dish.note.trim()}</span>
+                  )}
                 </span>
                 {dish.portions !== null && <span className="scan-num">× {dish.portions}</span>}
               </li>

@@ -1084,6 +1084,10 @@ fieldset.units legend {
   padding: var(--space-1) 0;
 }
 
+.scan-dish-note {
+  font-size: var(--size-small);
+}
+
 .scan-num {
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semi);

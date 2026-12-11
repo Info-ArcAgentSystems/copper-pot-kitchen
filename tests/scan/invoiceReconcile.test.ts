@@ -321,3 +321,36 @@ describe('close the gap — the live Aldi read, fixed against the paper', async 
     expect(out.kind === 'refused' && out.closest).toBeUndefined();
   });
 });
+
+describe('found live 11 Dec, 21:17 — one piece claimed £ on a EUR receipt', async () => {
+  const { validateInvoice } = await import('../../src/scan/parseImage');
+  const piece = (currencyPrinted: string | null, lines: [string, number][], totals: number[] = []) => {
+    const out = validateInvoice({
+      readBy: 'gpt-5.6-terra',
+      read: {
+        supplier: null, invoiceDate: null, uncertain: [], currencyPrinted,
+        totalsPrinted: totals.map((amount) => ({ label: 'Total', amount })),
+        lines: lines.map(([description, p]) => ({ description, quantity: 1, unit: null, lineTotalPrinted: p })),
+      },
+    });
+    if (out.kind !== 'read') throw new Error('expected a read');
+    return out.read;
+  };
+
+  it('a piece that prints EUR settles it: euro, every line priced, the total check applies', () => {
+    const merged = mergeInvoicePages([
+      piece('EUR', [['JUICE ORANGE FC 2L', 2.79]]),
+      piece('£', [['GARLIC', 0.49]]),
+      piece(null, [['RASPBERRIES 125G', 2.49]], [5.77]),
+    ]);
+    expect(merged.foreignCurrency).toBeNull();
+    expect(merged.lines.map((l) => l.lineTotalCents)).toEqual([279, 49, 249]);
+    expect(reconcileReason(merged)).toBeNull();
+    expect(merged.readBy).toBe('gpt-5.6-terra');
+  });
+
+  it('a receipt with £ and no EUR anywhere is still foreign', () => {
+    const merged = mergeInvoicePages([piece('£', [['Butter', 2.45]], [2.45]), piece(null, [['Eggs', 3.1]])]);
+    expect(merged.foreignCurrency).toBe('£');
+  });
+});

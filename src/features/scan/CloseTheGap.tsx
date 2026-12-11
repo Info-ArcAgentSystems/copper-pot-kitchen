@@ -69,6 +69,7 @@ export function CloseTheGap({
         Check the lines against the receipt in your hand and fix the wrong one — nothing is used
         until they add up exactly.
       </p>
+      {draft.readBy !== undefined && draft.readBy !== null && <p className="muted">Read by {draft.readBy}.</p>}
       {flagged.size > 0 && (
         <p className="muted">
           Marked “check” — the same item read at two different prices. One of them is often the

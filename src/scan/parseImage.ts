@@ -535,6 +535,8 @@ export function validateInvoice(raw: unknown): InvoiceReply {
       supplier: text(r['supplier']),
       invoiceDate: text(r['invoiceDate']),
       foreignCurrency: foreign,
+      euroPrinted: /€|\beur(o|os)?\b/i.test(text(r['currencyPrinted']) ?? ''),
+      readBy: typeof (raw as { readBy?: unknown }).readBy === 'string' ? ((raw as { readBy: string }).readBy) : null,
       printedTotalsCents: Array.isArray(r['totalsPrinted'])
         ? (r['totalsPrinted'] as unknown[]).flatMap((t) => {
             const amount =

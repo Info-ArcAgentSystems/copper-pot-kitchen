@@ -44,6 +44,14 @@ export interface InvoiceRead {
    */
   readonly foreignCurrency: string | null;
   /**
+   * True when the page PRINTS the euro ("€", "EUR"). A receipt never mixes
+   * currencies, so a piece that shows EUR outweighs a piece that claims
+   * another — see `mergeInvoicePages`.
+   */
+  readonly euroPrinted?: boolean;
+  /** Which model read it — shown with a refusal, so a fallback is visible. */
+  readonly readBy?: string | null;
+  /**
    * What the page looks like when it is NOT an invoice or receipt — "a
    * handwritten list of bookings" — as the model described it. Null when it is
    * one, or when the model did not say (an older function).
@@ -104,11 +112,19 @@ export interface ForeignCurrency {
  */
 export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
   const dates = [...new Set(pages.map((p) => p.invoiceDate).filter((d): d is string => d !== null))];
-  const foreign = pages.map((p) => p.foreignCurrency).find((c) => c !== null) ?? null;
+  /*
+   * FOUND LIVE (11 Dec): an Aldi receipt read in 7 pieces — "EUR" printed at the
+   * top and on the total — came back as £ because ONE piece claimed it. A
+   * receipt is in one currency; a piece that prints EUR settles it.
+   */
+  const euroPrinted = pages.some((p) => p.euroPrinted === true);
+  const foreign = euroPrinted ? null : (pages.map((p) => p.foreignCurrency).find((c) => c !== null) ?? null);
   return {
     supplier: pages.map((p) => p.supplier).find((s) => s !== null) ?? null,
     invoiceDate: dates.length === 1 ? (dates[0] ?? null) : null,
     foreignCurrency: foreign,
+    euroPrinted,
+    readBy: pages.map((p) => p.readBy ?? null).find((m) => m !== null) ?? null,
     // Only when EVERY page says so — a receipt's terms-and-conditions page is not
     // a reason to refuse the receipt.
     notAnInvoice: pages.every((p) => (p.notAnInvoice ?? null) !== null)
@@ -117,7 +133,11 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
     printedTotalsCents: pages.flatMap((p) => p.printedTotalsCents ?? []),
     printedItemCount: pages.map((p) => p.printedItemCount ?? null).find((n) => n !== null) ?? null,
     lines: pages.flatMap((p) =>
-      foreign !== null && p.foreignCurrency === null
+      foreign === null && p.foreignCurrency !== null
+        ? // A piece that wrongly claimed another currency, on a euro receipt:
+          // its figures were kept for checking; they are euro after all.
+          p.lines.map((l) => ({ ...l, lineTotalCents: l.foreignCheckCents ?? null, printedForeign: null, foreignCheckCents: null }))
+        : foreign !== null && p.foreignCurrency === null
         ? p.lines.map((l) => ({
             ...l,
             lineTotalCents: null,

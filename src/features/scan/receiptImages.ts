@@ -14,7 +14,16 @@ const OUT_WIDTH = 1000;
 /** Blowing up a tiny crop adds no detail past this. */
 const MAX_UPSCALE = 3;
 /** A receipt longer than this many pieces is not one photo's worth. */
-export const MAX_PIECES = 8;
+export const MAX_PIECES = 12;
+/**
+ * Each piece about 0.7 of its width tall — roughly 15–20 printed lines.
+ *
+ * FOUND LIVE: in pieces of ~35 lines the Aldi receipt read as 68 lines three
+ * times running, never 69, with a different total each time — a run of seven
+ * identical "POTATO WEDGES 750G" lines is exactly what a vision model miscounts.
+ * Shorter pieces mean shorter runs.
+ */
+const PIECE_SHAPE = 0.7;
 
 export async function receiptImages(file: File): Promise<string[]> {
   const bitmap = await createImageBitmap(file);
@@ -125,7 +134,7 @@ export async function receiptImages(file: File): Promise<string[]> {
     }
     oc.putImageData(img, 0, 0);
 
-    const cuts = cutRows(ink, Math.round(ow * 1.3));
+    const cuts = cutRows(ink, Math.round(ow * PIECE_SHAPE));
     const edges = [0, ...cuts, oh].slice(0, MAX_PIECES + 1);
     const pieces: string[] = [];
     // Straightened, the blankest row IS the gap between two lines: no overlap,

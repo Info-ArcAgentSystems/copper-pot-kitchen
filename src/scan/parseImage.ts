@@ -344,6 +344,7 @@ async function postScan(
   image: string | readonly string[],
   mode: 'job_sheet' | 'recipe_card' | 'invoice' | 'menu',
   options: ScanOptions,
+  part?: { readonly index: number; readonly of: number },
 ): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
   const send = options.send ?? fetch;
 
@@ -359,7 +360,9 @@ async function postScan(
       // the first piece so an older deployed function still reads something —
       // and the total check refuses what it could not read whole.
       body: JSON.stringify(
-        typeof image === 'string' ? { image, mode } : { image: image[0], images: image, mode },
+        typeof image === 'string'
+          ? { image, mode, ...(part === undefined ? {} : { part }) }
+          : { image: image[0], images: image, mode },
       ),
     });
   } catch {
@@ -586,8 +589,10 @@ export function validateInvoice(raw: unknown): InvoiceReply {
 export async function parseInvoice(
   image: string | readonly string[],
   options: ScanOptions,
+  /** Which piece of one long receipt this is, when it is one. */
+  part?: { readonly index: number; readonly of: number },
 ): Promise<InvoiceReply> {
-  const sent = await postScan(image, 'invoice', options);
+  const sent = await postScan(image, 'invoice', options, part);
   return sent.ok ? validateInvoice(sent.body) : { kind: 'unresolved', reason: sent.reason };
 }
 

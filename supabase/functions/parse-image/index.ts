@@ -56,6 +56,22 @@ const MODEL = 'gpt-4o';
  *
  * Invisible to curl, which does not enforce CORS. That is why it shipped.
  */
+/**
+ * One piece of a long receipt, read on its own. Told so, because a middle piece
+ * has no shop name and no total and would otherwise look like "not a receipt".
+ */
+function partNote(part: unknown): { type: 'text'; text: string }[] {
+  if (part === null || typeof part !== 'object') return [];
+  const { index, of } = part as { index?: unknown; of?: unknown };
+  if (typeof index !== 'number' || typeof of !== 'number' || index < 1 || of < 2 || index > of || of > 12) return [];
+  return [
+    {
+      type: 'text',
+      text: `This image is piece ${index} of ${of} of ONE shop receipt, cut between printed lines. It may have no shop name, no date and no total — that is expected; it is still a receipt (documentKind "receipt"). Read every priced line in this piece exactly once, top to bottom, and only the totals actually printed in it.`,
+    },
+  ];
+}
+
 const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
@@ -651,7 +667,7 @@ serve(async (request: Request): Promise<Response> => {
     return json({ reason: 'OPENAI_API_KEY is not set on this function.' }, 500);
   }
 
-  let payload: { image?: unknown; images?: unknown; mode?: unknown };
+  let payload: { image?: unknown; images?: unknown; mode?: unknown; part?: unknown };
   try {
     payload = (await request.json()) as typeof payload;
   } catch {
@@ -707,6 +723,7 @@ serve(async (request: Request): Promise<Response> => {
           role: 'user',
           content: [
             { type: 'text', text: mode.ask },
+            ...partNote(payload.part),
             ...(images.length > 1
               ? [
                   {

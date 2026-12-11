@@ -201,3 +201,19 @@ describe('readUntilItAddsUp — read again until a reading passes', async () => 
     expect(notOne.kind).toBe('refused');
   });
 });
+
+describe('a piece read on its own says which piece it is', () => {
+  it('sends `part` with the single image', async () => {
+    const { parseInvoice } = await import('../../src/scan/parseImage');
+    let body: Record<string, unknown> = {};
+    await parseInvoice('data:image/jpeg;base64,C', {
+      url: 'x',
+      token: 't',
+      send: async (_u, init) => {
+        body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return new Response(JSON.stringify({ read: { supplier: null, invoiceDate: null, lines: [], uncertain: [] } }));
+      },
+    }, { index: 3, of: 7 });
+    expect(body).toEqual({ image: 'data:image/jpeg;base64,C', mode: 'invoice', part: { index: 3, of: 7 } });
+  });
+});

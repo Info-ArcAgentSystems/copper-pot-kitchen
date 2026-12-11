@@ -174,9 +174,26 @@ export function ScanInvoice(): ReactNode {
 
       // Cropped to the print and cut between lines when it is long — see
       // receiptImages.ts. A photo it cannot prepare is sent whole, as before.
-      const image = await receiptImages(file).catch(async () => [await toScaledDataUrl(file)]);
+      const pieces = await receiptImages(file).catch(async () => [await toScaledDataUrl(file)]);
       const settled = await readUntilItAddsUp(
-        () => parseInvoice(image.length === 1 ? (image[0] ?? '') : image, options),
+        /*
+         * Each piece read ON ITS OWN, all at once, then put back together in
+         * order like the pages of a PDF. Read separately, no line can be merged
+         * with its twin across a cut; the pieces are cut in the blank gaps
+         * between lines, so none is split in two. The total check then judges
+         * the whole receipt.
+         */
+        async () => {
+          const replies = await Promise.all(pieces.map((piece, index) =>
+              parseInvoice(piece, options, pieces.length > 1 ? { index: index + 1, of: pieces.length } : undefined),
+            ));
+          const failed = replies.find((r) => r.kind === 'unresolved');
+          if (failed !== undefined && failed.kind === 'unresolved') return failed;
+          return {
+            kind: 'read',
+            read: mergeInvoicePages(replies.flatMap((r) => (r.kind === 'read' ? [r.read] : []))),
+          };
+        },
         READ_TRIES,
         (next, of) => setRetrying(`The first reading didn’t add up to the receipt’s total — reading it again (${next} of ${of})…`),
       );

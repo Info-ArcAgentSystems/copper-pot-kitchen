@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository, supplierRepository } from '../../data/repositories';
 import { commitScannedPrices } from '../../scan/commit';
-import { mergeInvoicePages, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
+import { mergeInvoicePages, notAnInvoiceReason, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
 import { tidyName } from '../../scan/jobDraft';
 import { packFromLine } from '../../scan/packFromLine';
 import { packSizeIn } from '../../engine/units';
@@ -143,6 +143,11 @@ export function ScanInvoice(): ReactNode {
           pages.push(reply.read);
         }
         const merged = mergeInvoicePages(pages);
+        const notOne = notAnInvoiceReason(merged);
+        if (notOne !== null) {
+          setRefusal(notOne);
+          return;
+        }
         setRead(
           pageCount > images.length
             ? {
@@ -162,6 +167,12 @@ export function ScanInvoice(): ReactNode {
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);
+        return;
+      }
+
+      const notOne = notAnInvoiceReason(reply.read);
+      if (notOne !== null) {
+        setRefusal(notOne);
         return;
       }
 

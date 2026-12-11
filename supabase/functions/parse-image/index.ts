@@ -400,6 +400,16 @@ const INVOICE_TOOL = [
             type: ['string', 'null'],
             description: 'YYYY-MM-DD, only if the invoice states an unambiguous date.',
           },
+          documentKind: {
+            type: 'string',
+            enum: ['invoice', 'receipt', 'other'],
+            description:
+              'What this page is. "other" for anything that is not a supplier invoice or a shop receipt — a job sheet, a menu, a recipe, a list of bookings.',
+          },
+          documentLooksLike: {
+            type: ['string', 'null'],
+            description: 'Only when documentKind is "other": a few words for what the page is, e.g. "a handwritten list of bookings". Null otherwise.',
+          },
           currencyPrinted: {
             type: ['string', 'null'],
             description:
@@ -442,7 +452,7 @@ const INVOICE_TOOL = [
             },
           },
         },
-        required: ['supplier', 'invoiceDate', 'currencyPrinted', 'lines', 'uncertain'],
+        required: ['documentKind', 'documentLooksLike', 'supplier', 'invoiceDate', 'currencyPrinted', 'lines', 'uncertain'],
       },
     },
   },
@@ -459,6 +469,10 @@ appear. Something else divides them, and it does it the same way every time.
 Do not add up columns, do not reconcile a total against its lines, do not apply VAT, do not
 convert units or currencies. If a figure is unreadable it is null and you name it in
 'uncertain'.
+
+NOT AN INVOICE. If the page is not a supplier invoice or a shop receipt — a job sheet, a list
+of bookings, a menu, a recipe — set documentKind to "other", say in a few words what it is,
+and return no lines. Never turn bookings, dishes or names into invoice lines.
 
 CURRENCY. Copy the currency symbol or code printed with the prices or totals into
 currencyPrinted ("€", "£", "GBP"). Null when none is printed. Do not convert anything.

@@ -506,6 +506,8 @@ export function validateInvoice(raw: unknown): InvoiceReply {
       supplier: text(r['supplier']),
       invoiceDate: text(r['invoiceDate']),
       foreignCurrency: foreign,
+      notAnInvoice:
+        r['documentKind'] === 'other' ? (text(r['documentLooksLike']) ?? 'something else') : null,
       lines: rawLines.length > 0
         ? rawLines
             .map((line): InvoiceLine | null => {

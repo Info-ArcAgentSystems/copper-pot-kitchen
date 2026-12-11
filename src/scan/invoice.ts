@@ -43,6 +43,12 @@ export interface InvoiceRead {
    * one into the other needs an exchange rate, which is not on the page.
    */
   readonly foreignCurrency: string | null;
+  /**
+   * What the page looks like when it is NOT an invoice or receipt — "a
+   * handwritten list of bookings" — as the model described it. Null when it is
+   * one, or when the model did not say (an older function).
+   */
+  readonly notAnInvoice?: string | null;
   readonly lines: readonly {
     readonly description: string;
     /** How much was delivered, as printed. Null when unreadable. */
@@ -90,6 +96,11 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
     supplier: pages.map((p) => p.supplier).find((s) => s !== null) ?? null,
     invoiceDate: dates.length === 1 ? (dates[0] ?? null) : null,
     foreignCurrency: foreign,
+    // Only when EVERY page says so — a receipt's terms-and-conditions page is not
+    // a reason to refuse the receipt.
+    notAnInvoice: pages.every((p) => (p.notAnInvoice ?? null) !== null)
+      ? (pages[0]?.notAnInvoice ?? null)
+      : null,
     lines: pages.flatMap((p) =>
       foreign !== null && p.foreignCurrency === null
         ? p.lines.map((l) => ({
@@ -104,6 +115,37 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
       ...(dates.length > 1 ? [{ field: 'invoiceDate', saw: dates.join(' / ') }] : []),
     ],
   };
+}
+
+/**
+ * Why this read is not an invoice at all — or null when it is one.
+ *
+ * FOUND LIVE: the job sheet, photographed into the invoice scanner, came back
+ * as four "lines" (one per booking), the properties as the supplier, and an
+ * "Add all 4 new lines as ingredients" button. One tap put bookings into his
+ * ingredient book. Refused before review, so nothing is offered:
+ *
+ *   - the model said the page is something else, or
+ *   - not ONE line has a quantity or a price. An invoice is lines with figures;
+ *     a page of names with none is not one, whatever it is.
+ */
+export function notAnInvoiceReason(read: InvoiceRead): string | null {
+  const said = read.notAnInvoice ?? null;
+  if (said !== null) {
+    return `This doesn’t look like an invoice or receipt — it looks like ${said}. Nothing was read from it.`;
+  }
+  if (read.lines.length === 0) {
+    return 'No lines were read off this page, so there is nothing to price. Nothing was read from it.';
+  }
+  const anyFigure = read.lines.some(
+    (l) =>
+      l.quantity !== null ||
+      l.lineTotalCents !== null ||
+      (l.printedForeign !== undefined && l.printedForeign !== null),
+  );
+  return anyFigure
+    ? null
+    : 'Not one line on this page has a quantity or a price, so it doesn’t look like an invoice or receipt. Nothing was read from it — if it is a receipt, try a sharper photo.';
 }
 
 /**

@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { foreignCurrencyOf, validateInvoice } from '../../src/scan/parseImage';
-import { mergeInvoicePages, reviewInvoice, type InvoiceRead } from '../../src/scan/invoice';
+import { mergeInvoicePages, notAnInvoiceReason, reviewInvoice, type InvoiceRead } from '../../src/scan/invoice';
 import { groupWorking, groupLines, lineNote } from '../../src/ui/invoiceView';
 import type { Cents, Ingredient, IngredientId, KitchenId } from '../../src/engine/types';
 
@@ -109,5 +109,43 @@ describe('mergeInvoicePages — a PDF receipt read page by page', () => {
     ]);
     expect(m.foreignCurrency).toBe('£');
     expect(m.lines.map((l) => l.lineTotalCents)).toEqual([null, null]);
+  });
+});
+
+describe('notAnInvoiceReason — a job sheet in the invoice scanner offers nothing', () => {
+  const base: InvoiceRead = { supplier: null, invoiceDate: null, foreignCurrency: null, lines: [], uncertain: [] };
+
+  it('refuses the live case: four bookings as lines, no figures on any', () => {
+    const r = read(
+      reply({ supplier: 'Pandoras Cottage, Tranquility House' }, [
+        { description: 'Fri. 20th at 7:30pm for 13 ppl - BBQ', quantity: null, unit: null, lineTotalPrinted: null },
+        { description: 'Sun. 22nd at 10am for 16 ppl - 10 x Full Irish', quantity: null, unit: null, lineTotalPrinted: null },
+      ]),
+    );
+    expect(notAnInvoiceReason(r)).toContain('doesn’t look like an invoice or receipt');
+  });
+
+  it('refuses what the model said is something else, in its words', () => {
+    const r = read(reply({ documentKind: 'other', documentLooksLike: 'a handwritten job sheet' }, []));
+    expect(notAnInvoiceReason(r)).toContain('a handwritten job sheet');
+  });
+
+  it('lets a receipt with even one figure through', () => {
+    expect(
+      notAnInvoiceReason({
+        ...base,
+        lines: [
+          { description: 'Milk', quantity: null, unit: null, lineTotalCents: null },
+          { description: 'Eggs', quantity: 1, unit: null, lineTotalCents: 329 },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it('a PDF is refused only when EVERY page is something else', () => {
+    const receipt = { ...base, lines: [{ description: 'Eggs', quantity: 1, unit: null, lineTotalCents: 329 }] };
+    const terms = { ...base, notAnInvoice: 'terms and conditions' };
+    expect(notAnInvoiceReason(mergeInvoicePages([receipt, terms]))).toBeNull();
+    expect(notAnInvoiceReason(mergeInvoicePages([terms, terms]))).toContain('terms and conditions');
   });
 });

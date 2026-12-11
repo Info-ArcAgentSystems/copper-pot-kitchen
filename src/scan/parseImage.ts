@@ -483,6 +483,23 @@ function checkFigure(value: unknown): number | null {
   return numeric(value);
 }
 
+/**
+ * A description without the shop's article number in front of it.
+ *
+ * FOUND LIVE (11 Dec): Aldi prints a six-digit product code before each item
+ * ("340814 SS BABY POTATO"). Read in pieces, some pieces kept it and some did
+ * not — so one item came back under two names, and "Add all" would have made
+ * two ingredients of it. The code identifies the shop's stock, not the food;
+ * a leading run of five or more digits followed by a space is taken off. A
+ * number that is part of a name ("7UP", "2L", "500G") is never five digits at
+ * the start.
+ */
+export function withoutArticleCode(description: string | null): string | null {
+  if (description === null) return null;
+  const stripped = description.replace(/^\s*\d{5,}\s+(?=\S)/u, '').trim();
+  return stripped === '' ? description : stripped;
+}
+
 /** A VAT-rate summary row: optional VAT code, a percentage, then net/VAT words. */
 const VAT_ROW = /^\s*[A-Z]?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*(?:net|vat|tax)?\b/i;
 
@@ -553,7 +570,7 @@ export function validateInvoice(raw: unknown): InvoiceReply {
       lines: rawLines.length > 0
         ? rawLines
             .map((line): InvoiceLine | null => {
-              const description = text(line['description']);
+              const description = withoutArticleCode(text(line['description']));
               // A VAT summary row ("C 13.5% Net 3.25") is not something bought.
               // FOUND LIVE: read as three extra "items". Dropping it cannot help
               // a wrong reading pass — the bought lines must still sum to the total.

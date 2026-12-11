@@ -375,3 +375,30 @@ describe('a misread copy of the total does not count — found live 11 Dec, 21:2
     expect(gapOf(receipt({ lines, printedTotalsCents: fourAndOne })).shortByCents).toBe(20);
   });
 });
+
+describe('the shop’s article code is not part of the name — found live 11 Dec, 21:37', async () => {
+  const { withoutArticleCode, validateInvoice } = await import('../../src/scan/parseImage');
+
+  it('takes off a leading product code, and nothing else', () => {
+    expect(withoutArticleCode('340814 SS BABY POTATO')).toBe('SS BABY POTATO');
+    expect(withoutArticleCode('262344 BASMATI RICE 1KG')).toBe('BASMATI RICE 1KG');
+    expect(withoutArticleCode('SS BABY POTATO')).toBe('SS BABY POTATO');
+    expect(withoutArticleCode('7UP 2L')).toBe('7UP 2L');
+    expect(withoutArticleCode('2 X CHICKEN')).toBe('2 X CHICKEN');
+    expect(withoutArticleCode('123456')).toBe('123456');
+  });
+
+  it('one item read with and without its code groups as ONE item', () => {
+    const out = validateInvoice({
+      read: {
+        supplier: 'Aldi', invoiceDate: null, uncertain: [], totalsPrinted: [{ label: 'Total', amount: 4.47 }],
+        lines: [
+          { description: 'SS BABY POTATO', quantity: 1, unit: null, lineTotalPrinted: 1.49 },
+          { description: 'SS BABY POTATO', quantity: 1, unit: null, lineTotalPrinted: 1.49 },
+          { description: '340814 SS BABY POTATO', quantity: 1, unit: null, lineTotalPrinted: 1.49 },
+        ],
+      },
+    });
+    expect(out.kind === 'read' && new Set(out.read.lines.map((l) => l.description))).toEqual(new Set(['SS BABY POTATO']));
+  });
+});

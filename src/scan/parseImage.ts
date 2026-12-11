@@ -518,6 +518,10 @@ export function validateInvoice(raw: unknown): InvoiceReply {
             return amount === null ? [] : [toCents(amount) as number];
           })
         : [],
+      printedItemCount: (() => {
+        const n = numeric(r['itemCountPrinted']);
+        return n !== null && Number.isInteger(n) && n > 0 ? n : null;
+      })(),
       notAnInvoice:
         r['documentKind'] === 'other' ? (text(r['documentLooksLike']) ?? 'something else') : null,
       lines: rawLines.length > 0

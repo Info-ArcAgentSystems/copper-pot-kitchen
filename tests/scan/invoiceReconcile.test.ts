@@ -141,3 +141,63 @@ describe('a long receipt goes to the scanner as pieces, in order', () => {
     expect(body['mode']).toBe('invoice');
   });
 });
+
+describe('the printed item count — a second check', () => {
+  it('passes the real receipt: 69 lines, "69 Items"', () => {
+    expect(reconcileReason(receipt({ printedItemCount: 69 }))).toBeNull();
+  });
+
+  it('refuses two misreads that cancel out in the total but not in the count', () => {
+    // A line dropped and another doubled in price: the sum still matches.
+    const lines = ALDI_LINES.slice(1).map((l, i) => (i === 0 ? { ...l, lineTotalCents: 279 * 2 } : l));
+    const r = receipt({ lines, printedItemCount: 69 });
+    expect(reconcileReason(r)).toContain('they make 68 items and the receipt says 69');
+  });
+
+  it('is skipped for a weighed line — the shop counts loose carrots as one item', () => {
+    const lines = [{ ...line('Carrots loose', 1.2), quantity: 0.85, unit: 'kg' }];
+    expect(reconcileReason(receipt({ lines, printedTotalsCents: [120], printedItemCount: 1 }))).toBeNull();
+  });
+});
+
+describe('readUntilItAddsUp — read again until a reading passes', async () => {
+  const { readUntilItAddsUp } = await import('../../src/scan/invoiceRetry');
+  const good = { kind: 'read' as const, read: receipt({}) };
+  const short = { kind: 'read' as const, read: receipt({ lines: ALDI_LINES.slice(1) }) };
+
+  it('keeps the first reading that adds up, and says which try it was', async () => {
+    const replies = [short, good];
+    const retries: number[] = [];
+    const out = await readUntilItAddsUp(async () => replies.shift()!, 3, (n) => retries.push(n));
+    expect(out.kind === 'read' && out.tries).toBe(2);
+    expect(retries).toEqual([2]);
+  });
+
+  it('uses no failed reading — three that don’t add up are refused', async () => {
+    let calls = 0;
+    const out = await readUntilItAddsUp(async () => {
+      calls += 1;
+      return short;
+    }, 3);
+    expect(calls).toBe(3);
+    expect(out.kind === 'refused' && out.reason).toContain('Read 3 times, and no reading added up');
+  });
+
+  it('does not re-read a scanner failure or a page that is not an invoice', async () => {
+    let calls = 0;
+    const out = await readUntilItAddsUp(async () => {
+      calls += 1;
+      return { kind: 'unresolved', reason: 'OPENAI_API_KEY is not set' };
+    }, 3);
+    expect(calls).toBe(1);
+    expect(out).toEqual({ kind: 'refused', reason: 'OPENAI_API_KEY is not set' });
+
+    calls = 0;
+    const notOne = await readUntilItAddsUp(async () => {
+      calls += 1;
+      return { kind: 'read', read: receipt({ notAnInvoice: 'a job sheet' }) };
+    }, 3);
+    expect(calls).toBe(1);
+    expect(notOne.kind).toBe('refused');
+  });
+});

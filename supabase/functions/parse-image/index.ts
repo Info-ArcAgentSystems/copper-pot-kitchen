@@ -424,6 +424,10 @@ const INVOICE_TOOL = [
               required: ['label', 'amount'],
             },
           },
+          itemCountPrinted: {
+            type: ['number', 'null'],
+            description: 'The number of items the receipt says it holds, e.g. 69 for "69 Items". Null when it prints none. Never count the lines yourself.',
+          },
           currencyPrinted: {
             type: ['string', 'null'],
             description:
@@ -466,7 +470,7 @@ const INVOICE_TOOL = [
             },
           },
         },
-        required: ['documentKind', 'documentLooksLike', 'supplier', 'invoiceDate', 'totalsPrinted', 'currencyPrinted', 'lines', 'uncertain'],
+        required: ['documentKind', 'documentLooksLike', 'supplier', 'invoiceDate', 'totalsPrinted', 'itemCountPrinted', 'currencyPrinted', 'lines', 'uncertain'],
       },
     },
   },

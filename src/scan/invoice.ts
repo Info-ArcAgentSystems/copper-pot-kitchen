@@ -54,6 +54,8 @@ export interface InvoiceRead {
    * what the lines are checked against. Empty when none was read.
    */
   readonly printedTotalsCents?: readonly number[];
+  /** The item count the receipt prints ("69 Items"), when it prints one. */
+  readonly printedItemCount?: number | null;
   readonly lines: readonly {
     readonly description: string;
     /** How much was delivered, as printed. Null when unreadable. */
@@ -107,6 +109,7 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
       ? (pages[0]?.notAnInvoice ?? null)
       : null,
     printedTotalsCents: pages.flatMap((p) => p.printedTotalsCents ?? []),
+    printedItemCount: pages.map((p) => p.printedItemCount ?? null).find((n) => n !== null) ?? null,
     lines: pages.flatMap((p) =>
       foreign !== null && p.foreignCurrency === null
         ? p.lines.map((l) => ({
@@ -182,9 +185,26 @@ export function reconcileReason(read: InvoiceRead): string | null {
     return `${unread} line${unread === 1 ? '' : 's'} had no price read, so the lines can’t be checked against the receipt’s total. Nothing from it is used. ${RETAKE}`;
   }
   const sum = read.lines.reduce((acc, l) => acc + (l.lineTotalCents ?? 0), 0);
-  if (totals.includes(sum)) return null;
+  if (totals.includes(sum)) return itemCountReason(read);
   const printed = [...new Set(totals)].map(euro).join(' / ');
   return `The ${read.lines.length} lines read add up to ${euro(sum)}, but the receipt’s total is ${printed} — so at least one line was misread, missed or made up. Nothing from it is used. ${RETAKE}`;
+}
+
+/**
+ * A second, independent check when the receipt prints its item count
+ * ("69 Items"): two misreads that cancel out in the total will not also match
+ * the count. Skipped when any line is weighed (a quantity that isn't a whole
+ * number), because a shop counts a bag of loose carrots as one item.
+ */
+function itemCountReason(read: InvoiceRead): string | null {
+  const printed = read.printedItemCount ?? null;
+  if (printed === null) return null;
+  const counts = read.lines.map((l) => l.quantity ?? 1);
+  if (counts.some((q) => !Number.isInteger(q))) return null;
+  const items = counts.reduce((a, b) => a + b, 0);
+  return items === printed
+    ? null
+    : `The lines add up to the total, but they make ${items} items and the receipt says ${printed}. Nothing from it is used. ${RETAKE}`;
 }
 
 const RETAKE =

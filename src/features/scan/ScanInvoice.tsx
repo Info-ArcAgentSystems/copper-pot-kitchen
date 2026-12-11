@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository, supplierRepository } from '../../data/repositories';
 import { commitScannedPrices } from '../../scan/commit';
-import { mergeInvoicePages, notAnInvoiceReason, reconcileReason, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
+import { mergeInvoicePages, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
 import { tidyName } from '../../scan/jobDraft';
 import { packFromLine } from '../../scan/packFromLine';
 import { packSizeIn } from '../../engine/units';
@@ -25,6 +25,7 @@ import { parseInvoice } from '../../scan/parseImage';
 import { toScaledDataUrl } from './scaleImage';
 import { isPdf, pdfToImages } from './pdfPages';
 import { receiptImages } from './receiptImages';
+import { READ_TRIES, readUntilItAddsUp } from '../../scan/invoiceRetry';
 import { PhotoGate } from './PhotoGate';
 import { formatMoney } from '../../ui/form';
 import { groupLines, groupWorking, lineNote } from '../../ui/invoiceView';
@@ -104,6 +105,9 @@ export function ScanInvoice(): ReactNode {
     },
   ];
 
+  /** Said while a reading that didn't add up is being read again. */
+  const [retrying, setRetrying] = useState<string | null>(null);
+
   const scan = async (file: File): Promise<void> => {
     setBusy(true);
     setRefusal(null);
@@ -134,21 +138,26 @@ export function ScanInvoice(): ReactNode {
           setRefusal('That PDF has no pages to read.');
           return;
         }
-        const pages: InvoiceRead[] = [];
-        for (const [n, image] of images.entries()) {
-          const reply = await parseInvoice(image, options);
-          if (reply.kind === 'unresolved') {
-            setRefusal(`Page ${n + 1} of the PDF could not be read: ${reply.reason}`);
-            return;
-          }
-          pages.push(reply.read);
-        }
-        const merged = mergeInvoicePages(pages);
-        const notOne = notAnInvoiceReason(merged) ?? reconcileReason(merged);
-        if (notOne !== null) {
-          setRefusal(notOne);
+        const settled = await readUntilItAddsUp(
+          async () => {
+            const pages: InvoiceRead[] = [];
+            for (const [n, image] of images.entries()) {
+              const reply = await parseInvoice(image, options);
+              if (reply.kind === 'unresolved') {
+                return { kind: 'unresolved', reason: `Page ${n + 1} of the PDF could not be read: ${reply.reason}` };
+              }
+              pages.push(reply.read);
+            }
+            return { kind: 'read', read: mergeInvoicePages(pages) };
+          },
+          READ_TRIES,
+          (next, of) => setRetrying(`The first reading didn’t add up to the receipt’s total — reading it again (${next} of ${of})…`),
+        );
+        if (settled.kind === 'refused') {
+          setRefusal(settled.reason);
           return;
         }
+        const merged = settled.read;
         setRead(
           pageCount > images.length
             ? {
@@ -166,26 +175,25 @@ export function ScanInvoice(): ReactNode {
       // Cropped to the print and cut between lines when it is long — see
       // receiptImages.ts. A photo it cannot prepare is sent whole, as before.
       const image = await receiptImages(file).catch(async () => [await toScaledDataUrl(file)]);
-      const reply = await parseInvoice(image.length === 1 ? (image[0] ?? '') : image, options);
+      const settled = await readUntilItAddsUp(
+        () => parseInvoice(image.length === 1 ? (image[0] ?? '') : image, options),
+        READ_TRIES,
+        (next, of) => setRetrying(`The first reading didn’t add up to the receipt’s total — reading it again (${next} of ${of})…`),
+      );
 
-      if (reply.kind === 'unresolved') {
-        setRefusal(reply.reason);
-        return;
-      }
-
-      const notOne = notAnInvoiceReason(reply.read) ?? reconcileReason(reply.read);
-      if (notOne !== null) {
-        setRefusal(notOne);
+      if (settled.kind === 'refused') {
+        setRefusal(settled.reason);
         return;
       }
 
       // The division happens in the review, in the engine — not on the server,
       // and not by the model.
-      setRead(reply.read);
+      setRead(settled.read);
     } catch (cause) {
       setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
     } finally {
       setBusy(false);
+      setRetrying(null);
     }
   };
 
@@ -316,6 +324,7 @@ export function ScanInvoice(): ReactNode {
       <PhotoGate sources={sources} busy={busy} acceptPdf onFile={(file) => void scan(file)} />
 
       {busy && <ReadingNote />}
+      {busy && retrying !== null && <p className="muted" role="status">{retrying}</p>}
 
       {refusal !== null && (
         <p className="error" role="alert">

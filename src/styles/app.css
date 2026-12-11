@@ -4512,3 +4512,46 @@ body:has(.bulk-bar) .sous-bubble {
     animation: none;
   }
 }
+
+/* Close the gap: one receipt line per row, price editable. */
+.gap-lines {
+  list-style: none;
+  margin: var(--space-3, 12px) 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.gap-line {
+  display: grid;
+  grid-template-columns: 1fr 6.5rem auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.gap-check {
+  background: var(--warn-bg, #fff4e5);
+}
+
+.gap-flag {
+  color: var(--warn);
+}
+
+.gap-ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.gap-price {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.gap-add {
+  display: grid;
+  grid-template-columns: 1fr 8rem auto;
+  align-items: end;
+  gap: 8px;
+}

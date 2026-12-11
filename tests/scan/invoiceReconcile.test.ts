@@ -265,3 +265,59 @@ describe('found live on the Aldi receipt, 11 Dec', async () => {
     expect(reconcileReason(receipt({ lines }))).toContain('€136.19');
   });
 });
+
+describe('close the gap — the live Aldi read, fixed against the paper', async () => {
+  const { canCloseGap, gapOf, lookTwice, withLine, withLinePrice, withoutLine } = await import('../../src/scan/invoiceGap');
+  const { readUntilItAddsUp } = await import('../../src/scan/invoiceRetry');
+
+  // The read from 11 Dec: Pudding White 0.99 + 0.75, Sponge Scourers 0.79.
+  const slipped = ALDI_LINES.map((l) => (l.description === 'SPONGE SCOURERS' ? { ...l, lineTotalCents: 79 } : l));
+  const secondPudding = slipped.findIndex((l, i, all) => l.description === 'PUDDING WHITE' && all[i + 1]?.description === 'SPONGE SCOURERS');
+  const sponge = slipped.findIndex((l) => l.description === 'SPONGE SCOURERS');
+  const live = receipt({ lines: slipped.map((l, i) => (i === secondPudding ? { ...l, lineTotalCents: 75 } : l)) });
+
+  it('states the gap: €0.20 short, not adding up', () => {
+    const g = gapOf(live);
+    expect(g.sumCents).toBe(13619);
+    expect(g.shortByCents).toBe(20);
+    expect(g.addsUp).toBe(false);
+  });
+
+  it('points at the same item read at two prices — and only those', () => {
+    const flagged = [...lookTwice(live)].map((i) => live.lines[i]?.description);
+    expect(new Set(flagged)).toEqual(new Set(['PUDDING WHITE']));
+  });
+
+  it('his two corrections from the receipt make it add up, item count and all', () => {
+    const fixed = withLinePrice(withLinePrice(live, secondPudding, 99), sponge, 75);
+    expect(gapOf(receipt({ ...fixed, printedItemCount: 69 })).addsUp).toBe(true);
+  });
+
+  it('a fudge that matches the total but not the receipt’s item count still fails', () => {
+    const fudged = withLine(live, 'MISC', 20);
+    expect(gapOf({ ...fudged, printedItemCount: 69 }).addsUp).toBe(false);
+  });
+
+  it('removing a line read twice, and adding a missed one, both work', () => {
+    const doubled = receipt({ lines: [...ALDI_LINES, line('GARLIC', 0.49)] });
+    expect(gapOf(withoutLine(doubled, ALDI_LINES.length)).addsUp).toBe(true);
+    const missed = receipt({ lines: ALDI_LINES.slice(0, -1) });
+    expect(gapOf(withLine(missed, 'RASPBERRIES 125G', 249)).addsUp).toBe(true);
+  });
+
+  it('is offered only for a euro reading with a printed total to fix it TO', () => {
+    expect(canCloseGap(live)).toBe(true);
+    expect(canCloseGap(receipt({ printedTotalsCents: [] }))).toBe(false);
+    expect(canCloseGap(receipt({ foreignCurrency: '£' }))).toBe(false);
+  });
+
+  it('three reads that don’t add up hand back the last one to fix', async () => {
+    const out = await readUntilItAddsUp(async () => ({ kind: 'read', read: live }), 3);
+    expect(out.kind === 'refused' && out.closest).toBe(live);
+  });
+
+  it('a page that is not an invoice is NOT handed back to fix', async () => {
+    const out = await readUntilItAddsUp(async () => ({ kind: 'read', read: receipt({ notAnInvoice: 'a job sheet' }) }), 3);
+    expect(out.kind === 'refused' && out.closest).toBeUndefined();
+  });
+});

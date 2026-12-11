@@ -43,6 +43,22 @@ declare const Deno: { env: { get(key: string): string | undefined } };
 const MODEL = 'gpt-4o';
 
 /**
+ * INVOICES ARE READ BY A STRONGER MODEL.
+ *
+ * FOUND LIVE (11 Dec): with the receipt photo cropped, straightened and cut into
+ * short pieces, gpt-4o read 68 of an Aldi receipt's 69 lines right — and slipped
+ * the same price by one line on every read, so the total check refused it every
+ * time. Invoices set his prices; they get the model that reads small print best.
+ * It is the model his key already runs for recipe search. Settable without a
+ * deploy via the PARSE_IMAGE_INVOICE_MODEL secret.
+ *
+ * FAIL SAFE: if OpenAI refuses the stronger model (retired, not on the key, a
+ * parameter it rejects), the same request is sent to MODEL. The total check
+ * judges whatever comes back, so a weaker read is refused, not trusted.
+ */
+const INVOICE_MODEL = Deno.env.get('PARSE_IMAGE_INVOICE_MODEL') ?? 'gpt-5.6-terra';
+
+/**
  * CORS, and why every response carries it.
  *
  * The browser sends a preflight OPTIONS before the POST, because the request has
@@ -711,14 +727,14 @@ serve(async (request: Request): Promise<Response> => {
     return json({ reason: `"${requested}" is not something this scanner can read.` }, 400);
   }
 
-  const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
+  const ask = (model: string): Promise<Response> => fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       tools: mode.tools,
       tool_choice: 'required',
       messages: [
@@ -745,6 +761,17 @@ serve(async (request: Request): Promise<Response> => {
       ],
     }),
   });
+
+  let readBy = requested === 'invoice' ? INVOICE_MODEL : MODEL;
+  let upstream = await ask(readBy);
+  // The stronger model refused (a 4xx other than auth or rate limit): the same
+  // request, the standard model. A 401 or 429 would only fail the same way twice.
+  const refused = upstream.status >= 400 && upstream.status < 500 && upstream.status !== 401 && upstream.status !== 429;
+  if (!upstream.ok && readBy !== MODEL && refused) {
+    console.warn(`parse-image: ${readBy} refused (${upstream.status}): ${await upstream.text()}`);
+    readBy = MODEL;
+    upstream = await ask(readBy);
+  }
 
   if (!upstream.ok) return upstreamFailed(upstream);
 
@@ -777,5 +804,5 @@ serve(async (request: Request): Promise<Response> => {
   // Returned UNCHANGED. No filling in of blanks, no resolving of names against
   // anything, and above all no computing — the browser validates the shape, the
   // review matches the names, and the owner confirms before a row is written.
-  return json({ read });
+  return json({ read, readBy });
 });

@@ -25,7 +25,9 @@ import { parseInvoice } from '../../scan/parseImage';
 import { toScaledDataUrl } from './scaleImage';
 import { isPdf, pdfToImages } from './pdfPages';
 import { receiptImages } from './receiptImages';
-import { READ_TRIES, readUntilItAddsUp } from '../../scan/invoiceRetry';
+import { READ_TRIES, readUntilItAddsUp, type Settled } from '../../scan/invoiceRetry';
+import { canCloseGap } from '../../scan/invoiceGap';
+import { CloseTheGap } from './CloseTheGap';
 import { PhotoGate } from './PhotoGate';
 import { formatMoney } from '../../ui/form';
 import { groupLines, groupWorking, lineNote } from '../../ui/invoiceView';
@@ -107,10 +109,21 @@ export function ScanInvoice(): ReactNode {
 
   /** Said while a reading that didn't add up is being read again. */
   const [retrying, setRetrying] = useState<string | null>(null);
+  /** A reading that didn't add up, kept for him to fix against the receipt. */
+  const [gapRead, setGapRead] = useState<InvoiceRead | null>(null);
+
+  const refuse = (settled: Extract<Settled, { kind: 'refused' }>): void => {
+    if (settled.closest !== undefined && canCloseGap(settled.closest)) {
+      setGapRead(settled.closest);
+      return;
+    }
+    setRefusal(settled.reason);
+  };
 
   const scan = async (file: File): Promise<void> => {
     setBusy(true);
     setRefusal(null);
+    setGapRead(null);
     setRead(null);
     setSaved(null);
     setAdding(null);
@@ -154,7 +167,7 @@ export function ScanInvoice(): ReactNode {
           (next, of) => setRetrying(`The first reading didn’t add up to the receipt’s total — reading it again (${next} of ${of})…`),
         );
         if (settled.kind === 'refused') {
-          setRefusal(settled.reason);
+          refuse(settled);
           return;
         }
         const merged = settled.read;
@@ -199,7 +212,7 @@ export function ScanInvoice(): ReactNode {
       );
 
       if (settled.kind === 'refused') {
-        setRefusal(settled.reason);
+        refuse(settled);
         return;
       }
 
@@ -342,6 +355,17 @@ export function ScanInvoice(): ReactNode {
 
       {busy && <ReadingNote />}
       {busy && retrying !== null && <p className="muted" role="status">{retrying}</p>}
+
+      {gapRead !== null && (
+        <CloseTheGap
+          read={gapRead}
+          onDone={(fixed) => {
+            setGapRead(null);
+            setRead(fixed);
+          }}
+          onCancel={() => setGapRead(null)}
+        />
+      )}
 
       {refusal !== null && (
         <p className="error" role="alert">

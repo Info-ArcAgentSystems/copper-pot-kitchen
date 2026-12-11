@@ -18,7 +18,12 @@ export type Reading = { kind: 'read'; read: InvoiceRead } | { kind: 'unresolved'
 
 export type Settled =
   | { readonly kind: 'read'; readonly read: InvoiceRead; readonly tries: number }
-  | { readonly kind: 'refused'; readonly reason: string };
+  | {
+      readonly kind: 'refused';
+      readonly reason: string;
+      /** The last reading, when it was refused ONLY for not adding up — for him to fix by hand. */
+      readonly closest?: InvoiceRead;
+    };
 
 export const READ_TRIES = 3;
 
@@ -28,6 +33,7 @@ export async function readUntilItAddsUp(
   onRetry?: (next: number, of: number) => void,
 ): Promise<Settled> {
   let last = '';
+  let closest: InvoiceRead | undefined;
   for (let n = 1; n <= tries; n += 1) {
     if (n > 1) onRetry?.(n, tries);
     const reply = await attempt();
@@ -39,9 +45,11 @@ export async function readUntilItAddsUp(
     const off = reconcileReason(reply.read);
     if (off === null) return { kind: 'read', read: reply.read, tries: n };
     last = off;
+    closest = reply.read;
   }
   return {
     kind: 'refused',
     reason: tries > 1 ? `Read ${tries} times, and no reading added up. The last one: ${last}` : last,
+    ...(closest === undefined ? {} : { closest }),
   };
 }

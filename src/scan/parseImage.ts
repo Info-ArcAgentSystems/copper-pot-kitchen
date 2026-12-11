@@ -341,7 +341,7 @@ export interface ScanOptions {
  * copy per mode would be three places to fix the next one.
  */
 async function postScan(
-  image: string,
+  image: string | readonly string[],
   mode: 'job_sheet' | 'recipe_card' | 'invoice' | 'menu',
   options: ScanOptions,
 ): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
@@ -355,7 +355,12 @@ async function postScan(
         'content-type': 'application/json',
         authorization: `Bearer ${options.token}`,
       },
-      body: JSON.stringify({ image, mode }),
+      // Pieces of one long receipt go as `images`, top to bottom; `image` stays
+      // the first piece so an older deployed function still reads something —
+      // and the total check refuses what it could not read whole.
+      body: JSON.stringify(
+        typeof image === 'string' ? { image, mode } : { image: image[0], images: image, mode },
+      ),
     });
   } catch {
     return {
@@ -506,6 +511,13 @@ export function validateInvoice(raw: unknown): InvoiceReply {
       supplier: text(r['supplier']),
       invoiceDate: text(r['invoiceDate']),
       foreignCurrency: foreign,
+      printedTotalsCents: Array.isArray(r['totalsPrinted'])
+        ? (r['totalsPrinted'] as unknown[]).flatMap((t) => {
+            const amount =
+              t !== null && typeof t === 'object' ? numeric((t as Record<string, unknown>)['amount']) : null;
+            return amount === null ? [] : [toCents(amount) as number];
+          })
+        : [],
       notAnInvoice:
         r['documentKind'] === 'other' ? (text(r['documentLooksLike']) ?? 'something else') : null,
       lines: rawLines.length > 0
@@ -567,7 +579,10 @@ export function validateInvoice(raw: unknown): InvoiceReply {
   };
 }
 
-export async function parseInvoice(image: string, options: ScanOptions): Promise<InvoiceReply> {
+export async function parseInvoice(
+  image: string | readonly string[],
+  options: ScanOptions,
+): Promise<InvoiceReply> {
   const sent = await postScan(image, 'invoice', options);
   return sent.ok ? validateInvoice(sent.body) : { kind: 'unresolved', reason: sent.reason };
 }

@@ -1,0 +1,143 @@
+/**
+ * The lines must add up to the receipt's own total, or nothing is used.
+ *
+ * Built from a REAL receipt: Aldi, Dundalk, 20/11/26, 69 items, EUR 136.39.
+ * Scanned twice from a WhatsApp copy, it came back as two different confident
+ * lists, neither of them the receipt. Read correctly, its 69 lines sum to the
+ * printed total to the cent.
+ */
+import { describe, expect, it } from 'vitest';
+import { mergeInvoicePages, reconcileReason, type InvoiceRead } from '../../src/scan/invoice';
+
+const line = (description: string, euro: number) => ({
+  description,
+  quantity: 1,
+  unit: null,
+  lineTotalCents: Math.round(euro * 100),
+});
+const times = (n: number, description: string, euro: number) =>
+  Array.from({ length: n }, () => line(description, euro));
+
+/** The receipt, as printed, top to bottom. */
+const ALDI_LINES = [
+  ...times(4, 'JUICE ORANGE FC 2L', 2.79),
+  ...times(2, 'NAAN BREAD G&C', 0.79),
+  ...times(3, 'SS BABY POTATO', 1.49),
+  line('ROOSTER 5KG', 7.49),
+  ...times(2, 'HAM FILLET LARGE', 9.99),
+  ...times(2, 'CHERRY TOMATOES', 0.99),
+  ...times(2, 'SAUSAGES JUMBO', 1.49),
+  ...times(3, 'MINCE BEEF 18% FAT', 5.89),
+  ...times(4, 'SAUSAGES JUMBO', 1.49),
+  ...times(2, 'BABY CARROTS', 0.99),
+  ...times(2, 'BASMATI RICE 1KG', 1.59),
+  ...times(2, 'BLACK PUDDING 300G', 0.99),
+  ...times(2, 'PUDDING WHITE', 0.99),
+  line('SPONGE SCOURERS', 0.75),
+  ...times(2, 'NAAN BREAD G&C', 0.79),
+  line('ANTI-BAC WUL 500ML', 0.89),
+  ...times(7, 'POTATO WEDGES 750G', 0.89),
+  ...times(3, 'BUNS SEEDED 6PK', 0.99),
+  line('BREAD WHITE SLICED', 0.85),
+  line('CURRYSAUCE TUB250G', 2.19),
+  line('RSS KETCHUP', 0.99),
+  ...times(3, 'CURRYSAUCE TUB250G', 2.19),
+  line('CLOTHS ALL PURPOSE', 0.75),
+  ...times(3, 'MUSHROOM 433G', 1.49),
+  ...times(2, 'CHERRY TOMATOES', 0.99),
+  ...times(4, 'BABY CARROTS', 0.99),
+  ...times(3, 'BOLOGNESE SAUCE', 0.89),
+  line('PASTRIES FROZEN', 3.69),
+  line('GARLIC', 0.49),
+  line('BLUEBERRIES 500G', 5.99),
+  line('STRAWBERRY 400G', 4.49),
+  line('RASPBERRIES 125G', 2.49),
+];
+
+const receipt = (over: Partial<InvoiceRead>): InvoiceRead => ({
+  supplier: 'Aldi Stores (Ireland) Ltd',
+  invoiceDate: null,
+  foreignCurrency: null,
+  lines: ALDI_LINES,
+  uncertain: [],
+  printedTotalsCents: [13639, 13639],
+  ...over,
+});
+
+describe('reconcileReason — the real Aldi receipt', () => {
+  it('a correct reading: 69 lines that sum to the printed €136.39 passes', () => {
+    expect(ALDI_LINES).toHaveLength(69);
+    expect(reconcileReason(receipt({}))).toBeNull();
+  });
+
+  it('ONE misread price (ham €3.99 for €9.99) refuses the whole read', () => {
+    const lines = ALDI_LINES.map((l, i) => (i === 10 ? { ...l, lineTotalCents: 399 } : l));
+    expect(reconcileReason(receipt({ lines }))).toContain('add up to €130.39, but the receipt’s total is €136.39');
+  });
+
+  it('a made-up line ("SALSA") is refused', () => {
+    expect(reconcileReason(receipt({ lines: [...ALDI_LINES, line('SALSA', 1.49)] }))).toContain('€137.88');
+  });
+
+  it('a skipped line is refused', () => {
+    expect(reconcileReason(receipt({ lines: ALDI_LINES.slice(1) }))).toContain('€133.60');
+  });
+
+  it('a line with no price read is refused — the sum cannot be checked', () => {
+    const lines = ALDI_LINES.map((l, i) => (i === 0 ? { ...l, lineTotalCents: null } : l));
+    expect(reconcileReason(receipt({ lines }))).toContain('1 line had no price read');
+  });
+
+  it('no total read is refused — an unchecked reading is not used', () => {
+    expect(reconcileReason(receipt({ printedTotalsCents: [] }))).toContain('No total was read');
+  });
+
+  it('a supplier invoice: the lines may match the NET total rather than the gross', () => {
+    const lines = [line('Flour 25kg', 30), line('Butter 10kg', 70)];
+    expect(reconcileReason(receipt({ lines, printedTotalsCents: [10000, 12300] }))).toBeNull();
+  });
+
+  it('a foreign receipt is not checked — nothing is priced from it anyway', () => {
+    expect(reconcileReason(receipt({ foreignCurrency: '£', printedTotalsCents: [] }))).toBeNull();
+  });
+
+  it('a PDF read page by page is checked as one receipt', () => {
+    const merged = mergeInvoicePages([
+      receipt({ lines: ALDI_LINES.slice(0, 40), printedTotalsCents: [] }),
+      receipt({ lines: ALDI_LINES.slice(40) }),
+    ]);
+    expect(reconcileReason(merged)).toBeNull();
+  });
+});
+
+describe('the printed totals are read off the reply', () => {
+  it('turns each printed total into cents, quoted or not', async () => {
+    const { validateInvoice } = await import('../../src/scan/parseImage');
+    const out = validateInvoice({
+      read: {
+        supplier: 'Aldi', invoiceDate: null, uncertain: [],
+        totalsPrinted: [{ label: 'Goods', amount: 136.39 }, { label: 'Total', amount: '136.39' }],
+        lines: [{ description: 'Garlic', quantity: 1, unit: null, lineTotalPrinted: 0.49 }],
+      },
+    });
+    expect(out.kind === 'read' && out.read.printedTotalsCents).toEqual([13639, 13639]);
+  });
+});
+
+describe('a long receipt goes to the scanner as pieces, in order', () => {
+  it('sends `images` top to bottom, and the first as `image` for an older function', async () => {
+    const { parseInvoice } = await import('../../src/scan/parseImage');
+    let body: Record<string, unknown> = {};
+    await parseInvoice(['data:image/jpeg;base64,A', 'data:image/jpeg;base64,B'], {
+      url: 'x',
+      token: 't',
+      send: async (_u, init) => {
+        body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return new Response(JSON.stringify({ read: { supplier: null, invoiceDate: null, lines: [], uncertain: [] } }));
+      },
+    });
+    expect(body['images']).toEqual(['data:image/jpeg;base64,A', 'data:image/jpeg;base64,B']);
+    expect(body['image']).toBe('data:image/jpeg;base64,A');
+    expect(body['mode']).toBe('invoice');
+  });
+});

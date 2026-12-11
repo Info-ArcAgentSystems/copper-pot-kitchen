@@ -49,6 +49,11 @@ export interface InvoiceRead {
    * one, or when the model did not say (an older function).
    */
   readonly notAnInvoice?: string | null;
+  /**
+   * Every total figure printed on the page (total, goods, subtotal), in cents —
+   * what the lines are checked against. Empty when none was read.
+   */
+  readonly printedTotalsCents?: readonly number[];
   readonly lines: readonly {
     readonly description: string;
     /** How much was delivered, as printed. Null when unreadable. */
@@ -101,6 +106,7 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
     notAnInvoice: pages.every((p) => (p.notAnInvoice ?? null) !== null)
       ? (pages[0]?.notAnInvoice ?? null)
       : null,
+    printedTotalsCents: pages.flatMap((p) => p.printedTotalsCents ?? []),
     lines: pages.flatMap((p) =>
       foreign !== null && p.foreignCurrency === null
         ? p.lines.map((l) => ({
@@ -147,6 +153,44 @@ export function notAnInvoiceReason(read: InvoiceRead): string | null {
     ? null
     : 'Not one line on this page has a quantity or a price, so it doesn’t look like an invoice or receipt. Nothing was read from it — if it is a receipt, try a sharper photo.';
 }
+
+/**
+ * Why this read's lines can't be trusted — or null when they add up.
+ *
+ * FOUND LIVE: an Aldi receipt photographed from a WhatsApp copy, scanned twice,
+ * came back as two DIFFERENT confident lists — ham at €9.99 then €3.99, a
+ * "SALSA" and a "MINCE BEEF 5%" that are not on the receipt at all, mince at
+ * €8.49 where it prints €5.89. Every line looked like a reading. Nothing on a
+ * single line can tell a misread from a read.
+ *
+ * The receipt can. It prints its own total, and every line must add up to it.
+ * So no price, no ingredient and no supplier is taken from a read whose lines
+ * do not sum EXACTLY to a total printed on the page. One misread line, one
+ * skipped line, one invented line — the sum is off and the whole read is
+ * refused. A guess cannot pass this; only a correct reading can.
+ *
+ * Not applied to a foreign-currency receipt: nothing is priced from it anyway.
+ */
+export function reconcileReason(read: InvoiceRead): string | null {
+  if (read.foreignCurrency !== null) return null;
+  const totals = read.printedTotalsCents ?? [];
+  if (totals.length === 0) {
+    return 'No total was read off this receipt, so its lines can’t be checked against it — and an unchecked reading can be wrong without looking wrong. Nothing from it is used. Photograph it again with the total in the picture.';
+  }
+  const unread = read.lines.filter((l) => l.lineTotalCents === null).length;
+  if (unread > 0) {
+    return `${unread} line${unread === 1 ? '' : 's'} had no price read, so the lines can’t be checked against the receipt’s total. Nothing from it is used. ${RETAKE}`;
+  }
+  const sum = read.lines.reduce((acc, l) => acc + (l.lineTotalCents ?? 0), 0);
+  if (totals.includes(sum)) return null;
+  const printed = [...new Set(totals)].map(euro).join(' / ');
+  return `The ${read.lines.length} lines read add up to ${euro(sum)}, but the receipt’s total is ${printed} — so at least one line was misread, missed or made up. Nothing from it is used. ${RETAKE}`;
+}
+
+const RETAKE =
+  'Photograph it again closer and flat, with the receipt filling the picture — the original photo, not a WhatsApp copy, which loses the small print.';
+
+const euro = (cents: number): string => `€${(cents / 100).toFixed(2)}`;
 
 /**
  * Why a line carries no price.

@@ -410,6 +410,20 @@ const INVOICE_TOOL = [
             type: ['string', 'null'],
             description: 'Only when documentKind is "other": a few words for what the page is, e.g. "a handwritten list of bookings". Null otherwise.',
           },
+          totalsPrinted: {
+            type: 'array',
+            description:
+              'Every TOTAL figure printed on the page — the total, subtotal, goods total, net total, amount due — each exactly as printed. Not VAT amounts, not tendered or change. Empty when none is printed.',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                label: { type: 'string', description: 'The words printed beside it, e.g. "Total", "Goods", "Sub-total".' },
+                amount: { type: 'number', description: 'The figure exactly as printed.' },
+              },
+              required: ['label', 'amount'],
+            },
+          },
           currencyPrinted: {
             type: ['string', 'null'],
             description:
@@ -452,7 +466,7 @@ const INVOICE_TOOL = [
             },
           },
         },
-        required: ['documentKind', 'documentLooksLike', 'supplier', 'invoiceDate', 'currencyPrinted', 'lines', 'uncertain'],
+        required: ['documentKind', 'documentLooksLike', 'supplier', 'invoiceDate', 'totalsPrinted', 'currencyPrinted', 'lines', 'uncertain'],
       },
     },
   },
@@ -477,9 +491,21 @@ and return no lines. Never turn bookings, dishes or names into invoice lines.
 CURRENCY. Copy the currency symbol or code printed with the prices or totals into
 currencyPrinted ("€", "£", "GBP"). Null when none is printed. Do not convert anything.
 
+EVERY LINE, ONCE, AS PRINTED. List every priced line on the page, top to bottom — food,
+non-food, bags, and discount lines (as a negative figure). Never skip a line, never merge
+two lines, never add a line that is not printed. If a line is too small or blurred to
+read, put its description in uncertain and its figure as null — never a figure you think
+is likely. The lines are checked against the printed total, so a guessed figure is caught
+and the whole receipt is refused.
+
 Report every figure EXACTLY AS PRINTED. A total reading 45.00 is 45.00. A quantity reading 5
 is 5. Scaling, rounding or reformatting them is calculation, and calculation is not your job
 here — something else does it, the same way every time.
+
+DATES. A date printed day first, like 20/11/26 or 20.11.26, where the first number is
+over 12, is the 20th of November 2026: give 2026-11-20. When the first number is 12 or
+under, the order is not certain: leave invoiceDate null and copy what was printed into
+uncertain.
 
 SHOP RECEIPTS. A supermarket receipt usually has no quantity column: each item bought is
 printed on its own line, and the same item bought twice is printed twice. For such a line
@@ -621,7 +647,7 @@ serve(async (request: Request): Promise<Response> => {
     return json({ reason: 'OPENAI_API_KEY is not set on this function.' }, 500);
   }
 
-  let payload: { image?: unknown; mode?: unknown };
+  let payload: { image?: unknown; images?: unknown; mode?: unknown };
   try {
     payload = (await request.json()) as typeof payload;
   } catch {
@@ -634,6 +660,20 @@ serve(async (request: Request): Promise<Response> => {
   // caller named.
   if (typeof payload.image !== 'string' || !payload.image.startsWith('data:image/')) {
     return json({ reason: 'No image was sent, or it was not an image data URL.' }, 400);
+  }
+
+  /*
+   * A LONG RECEIPT, IN PIECES. The browser crops a receipt photo to the print
+   * and cuts it between lines, so each piece is wide enough to read — sent
+   * whole, a receipt was a 200-pixel-wide column after the model's own
+   * downscaling, and the reads were guesses. Each piece is checked the same
+   * way as a single image. At most eight.
+   */
+  const images: string[] = Array.isArray(payload.images)
+    ? payload.images.filter((i): i is string => typeof i === 'string' && i.startsWith('data:image/'))
+    : [payload.image];
+  if (images.length === 0 || images.length > 8 || (Array.isArray(payload.images) && images.length !== payload.images.length)) {
+    return json({ reason: 'The pieces of the photo were not all images, or there were more than eight.' }, 400);
   }
 
   // The mode picks the tool and the prompt. Resolved against MODES rather than
@@ -663,10 +703,18 @@ serve(async (request: Request): Promise<Response> => {
           role: 'user',
           content: [
             { type: 'text', text: mode.ask },
+            ...(images.length > 1
+              ? [
+                  {
+                    type: 'text',
+                    text: `This is ONE document photographed as ${images.length} consecutive pieces, top to bottom, cut between printed lines with a thin overlap. Read them in order as one document. A line cut at the edge of one piece is whole in the next: read every printed line exactly once.`,
+                  },
+                ]
+              : []),
             // The vision shape. Everything else about this request is the same
             // as ask-sous, which is the point — one provider, one auth header,
             // one error surface.
-            { type: 'image_url', image_url: { url: payload.image, detail: 'high' } },
+            ...images.map((url) => ({ type: 'image_url', image_url: { url, detail: 'high' } })),
           ],
         },
       ],

@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository, supplierRepository } from '../../data/repositories';
 import { commitScannedPrices } from '../../scan/commit';
-import { mergeInvoicePages, notAnInvoiceReason, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
+import { mergeInvoicePages, notAnInvoiceReason, reconcileReason, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
 import { tidyName } from '../../scan/jobDraft';
 import { packFromLine } from '../../scan/packFromLine';
 import { packSizeIn } from '../../engine/units';
@@ -24,6 +24,7 @@ import { AddAllIngredients, type BulkResult } from './AddAllIngredients';
 import { parseInvoice } from '../../scan/parseImage';
 import { toScaledDataUrl } from './scaleImage';
 import { isPdf, pdfToImages } from './pdfPages';
+import { receiptImages } from './receiptImages';
 import { PhotoGate } from './PhotoGate';
 import { formatMoney } from '../../ui/form';
 import { groupLines, groupWorking, lineNote } from '../../ui/invoiceView';
@@ -143,7 +144,7 @@ export function ScanInvoice(): ReactNode {
           pages.push(reply.read);
         }
         const merged = mergeInvoicePages(pages);
-        const notOne = notAnInvoiceReason(merged);
+        const notOne = notAnInvoiceReason(merged) ?? reconcileReason(merged);
         if (notOne !== null) {
           setRefusal(notOne);
           return;
@@ -162,15 +163,17 @@ export function ScanInvoice(): ReactNode {
         return;
       }
 
-      const image = await toScaledDataUrl(file);
-      const reply = await parseInvoice(image, options);
+      // Cropped to the print and cut between lines when it is long — see
+      // receiptImages.ts. A photo it cannot prepare is sent whole, as before.
+      const image = await receiptImages(file).catch(async () => [await toScaledDataUrl(file)]);
+      const reply = await parseInvoice(image.length === 1 ? (image[0] ?? '') : image, options);
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);
         return;
       }
 
-      const notOne = notAnInvoiceReason(reply.read);
+      const notOne = notAnInvoiceReason(reply.read) ?? reconcileReason(reply.read);
       if (notOne !== null) {
         setRefusal(notOne);
         return;

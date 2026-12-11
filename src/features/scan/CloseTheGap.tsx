@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import type { InvoiceRead } from '../../scan/invoice';
-import { gapOf, lookTwice, withLine, withLinePrice, withoutLine } from '../../scan/invoiceGap';
+import { gapOf, lookTwice, withLine, withLinePrice, withTotal, withoutLine } from '../../scan/invoiceGap';
 import { formatMoney, moneyValue, parseMoney } from '../../ui/form';
 import type { Cents } from '../../engine/types';
 import { Field } from '../../ui/Field';
@@ -25,6 +25,8 @@ export function CloseTheGap({
   const [typed, setTyped] = useState<ReadonlyMap<number, string>>(new Map());
   const [changed, setChanged] = useState<ReadonlySet<number>>(new Set());
   const [newName, setNewName] = useState('');
+  /** The total as he reads it off the paper; blank until he types. */
+  const [totalTyped, setTotalTyped] = useState('');
   const [newPrice, setNewPrice] = useState('');
 
   const gap = gapOf(draft);
@@ -69,6 +71,20 @@ export function CloseTheGap({
         Check the lines against the receipt in your hand and fix the wrong one — nothing is used
         until they add up exactly.
       </p>
+      {/* The total first: one glance at the paper, before any line. */}
+      <div className="gap-add">
+        <Field
+          label={`The receipt’s total — it was read as ${[...new Set(gap.totalsCents)].map(money).join(' / ')}. Is that what the receipt says?`}
+          autoComplete="off"
+          value={totalTyped}
+          onChange={(v) => {
+            setTotalTyped(v);
+            const { cents, error } = parseMoney(v);
+            if (error === null && cents !== null) setDraft((d) => withTotal(d, cents as number));
+          }}
+          hint="If the total was misread, type it as printed. The lines must then add up to it exactly."
+        />
+      </div>
       {draft.readBy !== undefined && draft.readBy !== null && <p className="muted">Read by {draft.readBy}.</p>}
       {flagged.size > 0 && (
         <p className="muted">

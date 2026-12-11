@@ -402,3 +402,18 @@ describe('the shop’s article code is not part of the name — found live 11 De
     expect(out.kind === 'read' && new Set(out.read.lines.map((l) => l.description))).toEqual(new Set(['SS BABY POTATO']));
   });
 });
+
+describe('the total itself misread — found live 11 Dec, 21:40', async () => {
+  const { gapOf, withTotal } = await import('../../src/scan/invoiceGap');
+
+  it('every line right, total read as €136.89: his typed €136.39 makes it add up', () => {
+    const read = receipt({ printedTotalsCents: [13689, 13689, 13689], printedItemCount: 69 });
+    expect(gapOf(read).addsUp).toBe(false);
+    expect(gapOf(withTotal(read, 13639)).addsUp).toBe(true);
+  });
+
+  it('typing the lines’ sum as the total does not pass a reading that misses an item', () => {
+    const short = receipt({ lines: ALDI_LINES.slice(1), printedItemCount: 69 });
+    expect(gapOf(withTotal(short, 13360)).addsUp).toBe(false); // sums, but 68 items ≠ 69
+  });
+});

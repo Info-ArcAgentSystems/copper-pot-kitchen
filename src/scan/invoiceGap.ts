@@ -61,6 +61,21 @@ export function withLinePrice(read: InvoiceRead, at: number, cents: number | nul
   return { ...read, lines: read.lines.map((l, i) => (i === at ? { ...l, lineTotalCents: cents } : l)) };
 }
 
+/**
+ * His reading of the receipt's TOTAL, from the paper — replacing what the
+ * scanner read for it.
+ *
+ * FOUND LIVE (11 Dec, 21:40): every line read right, summing to the €136.39 on
+ * the receipt — and the total read as €136.89, so a correct reading was
+ * refused. The total is the biggest figure on a receipt; checking it against
+ * the paper is one glance, where checking 69 lines is a chore. It is asked
+ * FIRST. Typed by him, never offered from the lines' sum — that would rubber-
+ * stamp whatever the lines say. The item count, when printed, still has to match.
+ */
+export function withTotal(read: InvoiceRead, cents: number): InvoiceRead {
+  return { ...read, printedTotalsCents: [cents] };
+}
+
 /** A line that is not on the receipt — read twice, or made up. */
 export function withoutLine(read: InvoiceRead, at: number): InvoiceRead {
   return { ...read, lines: read.lines.filter((_, i) => i !== at) };

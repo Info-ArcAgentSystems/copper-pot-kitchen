@@ -735,6 +735,13 @@ serve(async (request: Request): Promise<Response> => {
     },
     body: JSON.stringify({
       model,
+      /*
+       * FOUND LIVE (11 Dec), from OpenAI's own refusal: "Function tools with
+       * reasoning_effort are not supported for gpt-5.6-terra in
+       * /v1/chat/completions … set reasoning_effort to 'none'." Sent only to the
+       * stronger model — gpt-4o has no such setting and would reject it.
+       */
+      ...(model === MODEL ? {} : { reasoning_effort: 'none' }),
       tools: mode.tools,
       tool_choice: 'required',
       messages: [

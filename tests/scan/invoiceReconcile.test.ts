@@ -354,3 +354,24 @@ describe('found live 11 Dec, 21:17 — one piece claimed £ on a EUR receipt', a
     expect(merged.foreignCurrency).toBe('£');
   });
 });
+
+describe('a misread copy of the total does not count — found live 11 Dec, 21:24', async () => {
+  const { gapOf } = await import('../../src/scan/invoiceGap');
+  const { trustedTotals } = await import('../../src/scan/invoice');
+  const fourAndOne = [13639, 13639, 13609, 13639, 13639];
+
+  it('the figure read most often is the total', () => {
+    expect(trustedTotals(fourAndOne)).toEqual([13639]);
+    expect(trustedTotals([10000, 12300])).toEqual([10000, 12300]); // net + gross, once each
+  });
+
+  it('lines that sum to the MISREAD total are refused', () => {
+    const lines = ALDI_LINES.map((l, i) => (i === 0 ? { ...l, lineTotalCents: 249 } : l)); // 136.09
+    expect(reconcileReason(receipt({ lines, printedTotalsCents: fourAndOne }))).toContain('€136.09, but the receipt’s total is €136.39');
+  });
+
+  it('the gap is stated against the real total: €0.20 short, not €0.10 over', () => {
+    const lines = ALDI_LINES.map((l) => (l.description === 'SPONGE SCOURERS' ? { ...l, lineTotalCents: 55 } : l));
+    expect(gapOf(receipt({ lines, printedTotalsCents: fourAndOne })).shortByCents).toBe(20);
+  });
+});

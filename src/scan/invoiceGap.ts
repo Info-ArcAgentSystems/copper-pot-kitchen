@@ -13,7 +13,7 @@
  * match the printed item count. A correction is his figure, from the paper;
  * the app never proposes one ("€0.20 short" never becomes "add a €0.20 line").
  */
-import { reconcileReason, type InvoiceRead } from './invoice';
+import { reconcileReason, trustedTotals, type InvoiceRead } from './invoice';
 
 type Line = InvoiceRead['lines'][number];
 
@@ -38,7 +38,7 @@ export function canCloseGap(read: InvoiceRead): boolean {
 }
 
 export function gapOf(read: InvoiceRead): Gap {
-  const totals = read.printedTotalsCents ?? [];
+  const totals = trustedTotals(read.printedTotalsCents ?? []);
   const unpriced = read.lines.filter((l) => l.lineTotalCents === null).length;
   const sum = unpriced > 0 ? null : read.lines.reduce((a, l) => a + (l.lineTotalCents ?? 0), 0);
   const nearest =

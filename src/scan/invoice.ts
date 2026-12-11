@@ -211,7 +211,7 @@ export function reconcileReason(read: InvoiceRead): string | null {
     foreign ? (l.foreignCheckCents ?? null) : l.lineTotalCents;
   const money = (cents: number): string =>
     foreign ? `${read.foreignCurrency ?? ''}${(cents / 100).toFixed(2)}` : euro(cents);
-  const totals = read.printedTotalsCents ?? [];
+  const totals = trustedTotals(read.printedTotalsCents ?? []);
   if (totals.length === 0) {
     return 'No total was read off this receipt, so its lines can’t be checked against it — and an unchecked reading can be wrong without looking wrong. Nothing from it is used. Photograph it again with the total in the picture.';
   }
@@ -223,6 +223,23 @@ export function reconcileReason(read: InvoiceRead): string | null {
   if (totals.includes(sum)) return itemCountReason(read);
   const printed = [...new Set(totals)].map(money).join(' / ');
   return `The ${read.lines.length} lines read add up to ${money(sum)}, but the receipt’s total is ${printed} — so at least one line was misread, missed or made up. Nothing from it is used. ${RETAKE}`;
+}
+
+/**
+ * The printed totals a reading may be checked against.
+ *
+ * FOUND LIVE (11 Dec): an Aldi receipt prints its total five times (Goods,
+ * Total EUR, Total, Card Sales…); one was read as €136.09 against four of
+ * €136.39. Any of them was accepted — so lines misread to sum to the MISREAD
+ * total would have passed. When the readings of the total disagree, only the
+ * figure read most often counts. A supplier invoice's net and gross totals are
+ * printed once each — a tie — and both still count.
+ */
+export function trustedTotals(totals: readonly number[]): number[] {
+  const counts = new Map<number, number>();
+  for (const t of totals) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const most = Math.max(0, ...counts.values());
+  return [...counts].filter(([, n]) => n === most).map(([t]) => t);
 }
 
 /**

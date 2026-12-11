@@ -203,6 +203,7 @@ export const ingredientToDomain = (r: IngredientRow): Ingredient => ({
       ? null
       : { size: r.pack_size, unit: r.pack_unit as PurchaseUnit, assumed: r.pack_assumed },
   supplierId: r.supplier_id === null ? null : (r.supplier_id as SupplierId),
+  supplierCode: r.supplier_code ?? null,
   pricePerPack: toCents(r.price_per_pack),
   previousPrice: toCents(r.previous_price),
   priceChecked: r.price_checked === null ? null : (r.price_checked as IsoDate),
@@ -225,6 +226,9 @@ export const ingredientToRow = (i: Ingredient): IngredientRow => ({
   previous_price: toEuros(i.previousPrice),
   price_checked: i.priceChecked,
   allergens: [...i.allergens],
+  // Always written, so moving an ingredient to another supplier clears the old
+  // code. The migration adding the column must therefore run BEFORE this ships.
+  supplier_code: i.supplierCode,
 });
 
 export const stockToDomain = (r: StockRow): StockLevel => ({

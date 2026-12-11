@@ -72,6 +72,7 @@ export function makeIngredient(over: Partial<Ingredient> = {}): Ingredient {
     supplierId: null,
     pricePerPack: null,
     previousPrice: null,
+    supplierCode: null,
     priceChecked: null,
     allergens: [],
     ...over,

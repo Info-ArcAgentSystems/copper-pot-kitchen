@@ -44,6 +44,7 @@ const ingredient = (over: Partial<Ingredient> = {}): Ingredient => ({
   supplierId: 'musgrave' as SupplierId,
   pricePerPack: null,
   previousPrice: null,
+  supplierCode: null,
   priceChecked: null,
   allergens: [],
   ...over,

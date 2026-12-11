@@ -28,12 +28,17 @@
  */
 
 import type { Db } from '../data/db';
+import { sameName } from '../engine/nameMatch';
+import { rowToIngredient } from './bulkIngredients';
+import { reviewInvoice, type InvoiceRead } from './invoice';
+import type { OneTapPlan } from './invoiceOneTap';
 import {
   customerRepository,
   ingredientRepository,
   jobRepository,
   propertyRepository,
   recipeRepository,
+  supplierRepository,
 } from '../data/repositories';
 import {
   creationsFromDraft,
@@ -57,6 +62,7 @@ import type {
   Recipe,
   RecipeId,
   RecipeLineId,
+  SupplierId,
 } from '../engine/types';
 
 // ---------------------------------------------------------------------------
@@ -201,6 +207,97 @@ export async function commitScannedPrices(
       ok: false,
       error: cause instanceof Error ? cause.message : 'Could not save the prices.',
     };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ONE TAP: supplier, new ingredients, product codes, prices (invoiceOneTap.ts)
+// ---------------------------------------------------------------------------
+
+export interface OneTapResult {
+  readonly ok: boolean;
+  readonly supplierAdded: string | null;
+  readonly ingredientsAdded: number;
+  readonly codesLearned: number;
+  readonly pricesSaved: number;
+  /** What it could not settle, said plainly. */
+  readonly stillNeedsYou: readonly string[];
+  readonly error: string | null;
+}
+
+/**
+ * Carries out a plan he was shown, in order: supplier, ingredients, codes, then
+ * prices. The prices are worked out AGAIN from the database as it now stands —
+ * never from the plan's simulation — so what is saved is exactly what the
+ * review says about the records that really exist.
+ *
+ * Not one transaction (supabase-js has none across tables). A failure part way
+ * stops there and says what was done; every step is safe to repeat — a second
+ * tap finds the supplier and ingredients already there and matches them.
+ */
+export async function saveInOneTap(
+  db: Db,
+  kitchenId: KitchenId,
+  read: InvoiceRead,
+  plan: OneTapPlan,
+  today: string,
+): Promise<OneTapResult> {
+  let supplierAdded: string | null = null;
+  let ingredientsAdded = 0;
+  let codesLearned = 0;
+  const done = (error: string | null, pricesSaved = 0, stillNeedsYou: readonly string[] = []): OneTapResult => ({
+    ok: error === null,
+    supplierAdded,
+    ingredientsAdded,
+    codesLearned,
+    pricesSaved,
+    stillNeedsYou,
+    error,
+  });
+
+  try {
+    let suppliers = await supplierRepository(db).list();
+    let supplierId: SupplierId | null =
+      plan.after.supplier.kind === 'matched' && plan.supplierToAdd === null ? plan.after.supplier.record.id : null;
+
+    if (plan.supplierToAdd !== null) {
+      const existing = suppliers.find((s) => sameName(s.name, plan.supplierToAdd ?? ''));
+      if (existing !== undefined) {
+        supplierId = existing.id;
+      } else {
+        const created = await supplierRepository(db).create({ kitchenId, name: plan.supplierToAdd, notes: null });
+        if (created === null) return done(`Couldn’t add ${plan.supplierToAdd} as a supplier — nothing else was saved.`);
+        supplierId = created.id;
+        supplierAdded = created.name;
+        suppliers = [...suppliers, created];
+      }
+    }
+
+    const repo = ingredientRepository(db);
+    const have = await repo.list();
+    for (const row of plan.toCreate) {
+      // A second tap after a partial failure: already there, so not added twice.
+      if (have.some((i) => sameName(i.name, row.name))) continue;
+      const made = await repo.create(rowToIngredient(row, kitchenId, supplierId));
+      if (made !== null) ingredientsAdded += 1;
+    }
+
+    for (const { ingredient, code } of plan.codesToLearn) {
+      const current = have.find((i) => i.id === ingredient.id);
+      if (current === undefined || current.supplierCode !== null) continue;
+      if (current.supplierId !== null && current.supplierId !== supplierId) continue;
+      await repo.update(current.id, { ...current, supplierId: current.supplierId ?? supplierId, supplierCode: code });
+      codesLearned += 1;
+    }
+
+    // The prices, from the records as they really are now.
+    const review = reviewInvoice(read, { ingredients: await repo.list(), suppliers });
+    const stillNeedsYou = [...review.gaps.map((g) => g.label), ...review.needsManualHandling];
+    if (!review.readyToSave) return done(null, 0, stillNeedsYou);
+    const saved = await commitScannedPrices(db, review, today);
+    return saved.ok ? done(null, saved.updated, stillNeedsYou) : done(saved.error, 0, stillNeedsYou);
+  } catch (cause) {
+    return done(cause instanceof Error ? cause.message : 'Something went wrong part way through saving.');
   }
 }
 

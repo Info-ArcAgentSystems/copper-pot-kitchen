@@ -500,6 +500,13 @@ export function withoutArticleCode(description: string | null): string | null {
   return stripped === '' ? description : stripped;
 }
 
+/** The product code at the front of a description ("340814 SS BABY POTATO" → "340814"). */
+export function articleCodeOf(description: string | null): string | null {
+  if (description === null) return null;
+  const m = /^\s*(\d{5,})\s+\S/u.exec(description);
+  return m === null ? null : (m[1] ?? null);
+}
+
 /** A VAT-rate summary row: optional VAT code, a percentage, then net/VAT words. */
 const VAT_ROW = /^\s*[A-Z]?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*(?:net|vat|tax)?\b/i;
 
@@ -570,7 +577,17 @@ export function validateInvoice(raw: unknown): InvoiceReply {
       lines: rawLines.length > 0
         ? rawLines
             .map((line): InvoiceLine | null => {
-              const description = withoutArticleCode(text(line['description']));
+              const rawDescription = text(line['description']);
+              const description = withoutArticleCode(rawDescription);
+              // The shop's code: as the model reported it, or — when it left the
+              // code in the description — taken from there. Digits only.
+              const reportedCode = text(line['articleCode']);
+              const articleCode =
+                reportedCode !== null && /^\d{4,}$/.test(reportedCode.trim())
+                  ? reportedCode.trim()
+                  : articleCodeOf(rawDescription);
+              // Only an explicit false skips a line by default; anything else is food.
+              const food = line['isFood'] === false ? false : null;
               // A VAT summary row ("C 13.5% Net 3.25") is not something bought.
               // FOUND LIVE: read as three extra "items". Dropping it cannot help
               // a wrong reading pass — the bought lines must still sum to the total.
@@ -613,6 +630,8 @@ export function validateInvoice(raw: unknown): InvoiceReply {
                   lineTotalCents: null,
                   printedForeign: shown,
                   foreignCheckCents: figure === null ? null : (toCents(figure) as number),
+                  articleCode,
+                  food,
                 };
               }
 
@@ -621,6 +640,8 @@ export function validateInvoice(raw: unknown): InvoiceReply {
                 quantity: measured.quantity,
                 unit: measured.unit,
                 lineTotalCents: printed === null ? null : (toCents(printed) as number),
+                articleCode,
+                food,
               };
             })
             .filter(

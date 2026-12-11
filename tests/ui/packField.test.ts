@@ -162,6 +162,7 @@ describe('a typed pack size reaches the invoice scanner', () => {
       supplierId: null,
       pricePerPack: null,
       previousPrice: null,
+      supplierCode: null,
       priceChecked: null,
       allergens: [],
     };

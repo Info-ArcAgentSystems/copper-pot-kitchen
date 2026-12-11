@@ -165,6 +165,13 @@ describe('client rate', () => {
 });
 
 describe('ingredient', () => {
+  it('carries the supplier’s product code both ways, and null when there is none', () => {
+    const withCode = { ...base, supplier_id: 's1', supplier_code: '340814' };
+    expect(ingredientToDomain(withCode).supplierCode).toBe('340814');
+    expect(ingredientToRow(ingredientToDomain(withCode)).supplier_code).toBe('340814');
+    expect(ingredientToRow(ingredientToDomain(base)).supplier_code).toBeNull();
+  });
+
   const base: IngredientRow = {
     id: 'i1',
     kitchen_id: KITCHEN,
@@ -181,6 +188,7 @@ describe('ingredient', () => {
     previous_price: null,
     price_checked: null,
     allergens: ['gluten'],
+    supplier_code: null,
   };
 
   it('round-trips', () => {

@@ -23,7 +23,7 @@ import { pricePerPackFromInvoice, type InvoicePrice } from '../engine/costing';
 import { matchByName } from '../engine/nameMatch';
 import type { Cents, Ingredient, StockUnit, Supplier } from '../engine/types';
 import type { Gap, Resolved } from './jobSheet';
-import { packFromLine } from './packFromLine';
+import { oneItemIsOnePack, packFromLine } from './packFromLine';
 
 /**
  * What the model reported, as printed on the page.
@@ -90,6 +90,13 @@ export interface InvoiceRead {
      * Never priced — `lineTotalCents` stays null.
      */
     readonly foreignCheckCents?: number | null;
+    /** The shop's product code printed before the line ("340814"), when it prints one. */
+    readonly articleCode?: string | null;
+    /**
+     * False when the scanner says the line is not food (cleaning, bags…): left
+     * out of "Add all" by default, one tap to include. Null otherwise.
+     */
+    readonly food?: boolean | null;
   }[];
   readonly uncertain: readonly { readonly field: string; readonly saw: string | null }[];
 }
@@ -322,6 +329,12 @@ export interface ReviewedLine {
   readonly price: LinePrice;
   /** What is stored now, so a jump is visible BEFORE saving rather than after. */
   readonly previousPrice: Cents | null;
+  /** The shop's product code on the line, when printed. */
+  readonly articleCode?: string | null;
+  /** False when the scanner said it isn't food. */
+  readonly food?: boolean | null;
+  /** How the ingredient was found: the supplier's product code, or the name. */
+  readonly matchedBy?: 'code' | 'name';
 }
 
 export interface InvoiceOwnerData {
@@ -397,8 +410,24 @@ export function reviewInvoice(
   const needsManualHandling: string[] = [];
   const lines: ReviewedLine[] = [];
 
+  /*
+   * THE SUPPLIER FIRST, so its product codes can be matched before any name.
+   * A code he has saved against an ingredient for this supplier IS that
+   * ingredient — the shop's own identity for the pack, however the name prints.
+   */
+  const supplier = resolveSupplier(read.supplier, owner.suppliers);
+  const supplierId = supplier.kind === 'matched' ? supplier.record.id : null;
+
   for (const line of read.lines) {
-    const ingredient = resolveIngredient(line.description, owner.ingredients);
+    const code = line.articleCode ?? null;
+    const byCode =
+      supplierId === null || code === null
+        ? undefined
+        : owner.ingredients.find((i) => i.supplierId === supplierId && i.supplierCode === code);
+    const ingredient: Resolved<Ingredient> =
+      byCode !== undefined
+        ? { kind: 'matched', record: byCode, read: line.description }
+        : resolveIngredient(line.description, owner.ingredients);
 
     if (ingredient.kind === 'new') {
       newThings.push({ what: 'ingredient', read: ingredient.read });
@@ -418,11 +447,13 @@ export function reviewInvoice(
     // be perfectly legible; what is absent is the ingredient to price them
     // against, and saying otherwise points the owner at his camera.
     const pack = ingredient.kind === 'matched' ? ingredient.record.pack : null;
+    // One item = one pack: his tap, or the evidence (`oneItemIsOnePack`), or
+    // the supplier's own product code — the same code is the same pack.
     const asPacks =
       pack !== null &&
       line.unit === null &&
       line.quantity !== null &&
-      onePackEach.has(line.description);
+      (onePackEach.has(line.description) || byCode !== undefined || oneItemIsOnePack(line.description, pack));
 
     const price: LinePrice =
       read.foreignCurrency !== null && ingredient.kind === 'matched'
@@ -467,6 +498,9 @@ export function reviewInvoice(
       ingredient,
       price,
       previousPrice: ingredient.kind === 'matched' ? ingredient.record.pricePerPack : null,
+      articleCode: code,
+      food: line.food ?? null,
+      ...(ingredient.kind === 'matched' ? { matchedBy: byCode !== undefined ? 'code' : 'name' } : {}),
     });
   }
 
@@ -510,7 +544,7 @@ export function reviewInvoice(
   ).size;
 
   return {
-    supplier: resolveSupplier(read.supplier, owner.suppliers),
+    supplier,
     invoiceDate: read.invoiceDate,
     lines: settled,
     gaps,

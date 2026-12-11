@@ -33,6 +33,7 @@ const juice: Ingredient = {
   supplierId: null,
   pricePerPack: null,
   previousPrice: null,
+  supplierCode: null,
   priceChecked: null,
   allergens: [],
 };
@@ -99,10 +100,17 @@ describe('repeated lines that AGREE are one price, written once', () => {
 describe('a receipt count with no unit is priced only on his word', () => {
   const count = receipt([{ description: 'JUICE ORANGE FC 2L', quantity: 1, unit: null, lineTotalCents: 279 }]);
 
-  it('is refused by default — nothing says the item IS his 2 L pack', () => {
+  it('is priced when the line PRINTS his pack: "2L" on a 2 L pack is one pack per item', () => {
     const review = reviewInvoice(count, owner);
-    expect(review.lines[0]?.price).toEqual({ kind: 'unconvertible', invoiceUnit: '', packUnit: 'L' });
-    expect(review.readyToSave).toBe(false);
+    expect(review.lines[0]?.price).toEqual({ kind: 'priced', pricePerPack: 279 as Cents, pricePerUnit: 140 as Cents });
+  });
+
+  it('is still refused when the line prints a DIFFERENT size, or none — nothing says it is his pack', () => {
+    const other = receipt([{ description: 'JUICE ORANGE FC 1L', quantity: 1, unit: null, lineTotalCents: 179 }]);
+    const ownerOneL = owner; // his pack stays 2 L
+    expect(reviewInvoice(other, ownerOneL).lines[0]?.price.kind).not.toBe('priced');
+    const bare = receipt([{ description: 'JUICE ORANGE FC', quantity: 1, unit: null, lineTotalCents: 279 }]);
+    expect(reviewInvoice(bare, owner).lines[0]?.price).toEqual({ kind: 'unconvertible', invoiceUnit: '', packUnit: 'L' });
   });
 
   it('prices one pack per item once he says so: 1 × €2.79 is €2.79 a 2 L pack', () => {

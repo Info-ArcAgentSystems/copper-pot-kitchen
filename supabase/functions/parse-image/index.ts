@@ -470,7 +470,15 @@ const INVOICE_TOOL = [
             items: {
               type: 'object',
               properties: {
-                description: { type: 'string', description: 'The line description, as printed.' },
+                description: { type: 'string', description: 'The line description, as printed, WITHOUT the product code before it.' },
+                articleCode: {
+                  type: ['string', 'null'],
+                  description: 'The shop\'s product code printed before the description ("340814"), digits only, exactly as printed. Null when none is printed.',
+                },
+                isFood: {
+                  type: 'boolean',
+                  description: 'True for food and drink a kitchen cooks or serves. False for cleaning products, bags, cloths, sponges, kitchen roll, foil and other household items, and anything else not eaten or drunk.',
+                },
                 quantity: {
                   type: ['number', 'null'],
                   description:
@@ -487,7 +495,7 @@ const INVOICE_TOOL = [
                     'The line total EXACTLY AS PRINTED, in the currency on the page. A line reading 45.00 is 45.00. Do NOT convert it, do not scale it, do not add up the column. Read the figure and nothing else.',
                 },
               },
-              required: ['description', 'quantity', 'unit', 'lineTotalPrinted'],
+              required: ['description', 'articleCode', 'isFood', 'quantity', 'unit', 'lineTotalPrinted'],
             },
           },
           uncertain: {
@@ -531,8 +539,10 @@ a price is a VAT code, never a currency. Do not convert anything.
 EVERY LINE, ONCE, AS PRINTED. List every priced line on the page, top to bottom — food,
 non-food, bags, and discount lines (as a negative figure). NOT lines: the VAT summary
 (rows like "C 13.5% Net 3.25 Vat 0.44"), card and payment details, tendered, change.
-Leave out the shop's article number printed before a description ("340814 SS BABY POTATO"
-is "SS BABY POTATO"). A letter printed after a price ("2.79 D") is a VAT code, not part of the price and not
+Put the shop's product code printed before a description into articleCode, and leave it out
+of the description ("340814 SS BABY POTATO" is articleCode "340814", description "SS BABY
+POTATO"). Mark each line isFood: false for cleaning products, bags, cloths and anything else
+not eaten or drunk. A letter printed after a price ("2.79 D") is a VAT code, not part of the price and not
 a currency. Keep each price on the line it is printed beside — read across the line. Never skip a line, never merge
 two lines, never add a line that is not printed. If a line is too small or blurred to
 read, put its description in uncertain and its figure as null — never a figure you think

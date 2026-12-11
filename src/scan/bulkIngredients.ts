@@ -13,9 +13,18 @@
  *               the new ingredient the moment it exists.
  *   pack        ONLY where the line prints one plain size (`packFromLine`, code,
  *               never the model) — the size of the pack he bought. Clearable.
- *   stock unit  NEVER. How he counts it on hand is not on the receipt; "1KG"
- *               says what the bag holds, not whether he counts bags or kilos.
- *               A row without one is not added.
+ *   stock unit  FROM WHAT THE RECEIPT MEASURES (changed 11 Dec — it used to be
+ *               left blank, and a first-time user faced 24 empty boxes he could
+ *               not fill without help). The line's own measure decides it:
+ *                 prints a weight ("750G")      → counted in kg
+ *                 prints a volume ("2L")        → counted in L
+ *                 prints a count ("6PK")        → counted each, a pack of 6
+ *                 prints neither                → counted each, a pack of 1:
+ *                                                 the receipt charges per item
+ *               This invents no figure: the price per pack is the line total
+ *               whichever way he counts, and the pack is what the line printed
+ *               (or one item). It is shown on every row, said in words, and his
+ *               to change.
  *   allergens   NEVER, and the screen says so afterwards — an ingredient added
  *               in bulk with no tags must not read as "no allergens" (Rule 9).
  *
@@ -33,7 +42,7 @@ import type {
   SupplierId,
 } from '../engine/types';
 import { tidyName } from './jobDraft';
-import { packFromLine } from './packFromLine';
+import { packCountFromLine, packFromLine } from './packFromLine';
 
 /** The one problem every fresh row starts with — its box already asks. */
 export const NEEDS_COUNT = 'Say how you count it — kg, L, each, bag…';
@@ -46,21 +55,60 @@ export interface BulkRow {
   readonly stockUnit: string;
   readonly packSize: string;
   readonly packUnit: string;
+  /** Where the count came from, said back to him ("the receipt prints 750G"). */
+  readonly countedFrom?: 'weight' | 'volume' | 'count' | 'item';
+  /** The shop's product code on the line, saved with the ingredient. */
+  readonly articleCode?: string | null;
+  /** Left unticked because the scanner said it is not food. */
+  readonly notFood?: boolean;
 }
 
-/** One row per new receipt line, with only what the receipt itself says. */
-export function startRows(descriptions: readonly string[]): BulkRow[] {
-  return descriptions.map((description) => {
+/** What a receipt line is, for starting its row. */
+export interface LineToAdd {
+  readonly description: string;
+  readonly articleCode?: string | null;
+  readonly food?: boolean | null;
+}
+
+/**
+ * One row per new receipt line, filled from what the line itself says — see
+ * the header. Accepts plain descriptions too (the older checklist).
+ */
+export function startRows(lines: readonly (string | LineToAdd)[]): BulkRow[] {
+  return lines.map((entry) => {
+    const line: LineToAdd = typeof entry === 'string' ? { description: entry } : entry;
+    const description = line.description;
     const printed = packFromLine(description);
+    const count = printed === null ? packCountFromLine(description) : null;
+    const weight = printed !== null && (printed.unit === 'g' || printed.unit === 'kg');
+    const notFood = line.food === false;
     return {
       description,
-      include: true,
+      include: !notFood,
       name: tidyName(description),
-      stockUnit: '',
-      packSize: printed === null ? '' : String(printed.size),
-      packUnit: printed === null ? '' : printed.unit,
+      stockUnit: printed !== null ? (weight ? 'kg' : 'L') : 'each',
+      packSize: printed !== null ? String(printed.size) : String(count ?? 1),
+      packUnit: printed !== null ? printed.unit : 'each',
+      countedFrom: printed !== null ? (weight ? 'weight' : 'volume') : count !== null ? 'count' : 'item',
+      articleCode: line.articleCode ?? null,
+      notFood,
     };
   });
+}
+
+/** How the row's count was decided, in his words. */
+export function countedFromSaid(row: BulkRow): string | null {
+  switch (row.countedFrom) {
+    case 'weight':
+    case 'volume':
+      return `the receipt prints ${row.packSize} ${row.packUnit}`;
+    case 'count':
+      return `the receipt prints a pack of ${row.packSize}`;
+    case 'item':
+      return 'the receipt charges per item';
+    default:
+      return null;
+  }
 }
 
 type RowPack =
@@ -143,10 +191,13 @@ export function rowToIngredient(
             unit: pack.unit as PurchaseUnit,
             // The printed size of the pack he bought, kept on his tap: confirmed.
             // A size he typed himself is his own figure, but unchecked: assumed.
-            assumed: !packIsPrinted(row),
+            // One item, on a line charged per item, is the receipt's own unit.
+            assumed: !(packIsPrinted(row) || packIsTheReceiptsOwn(row)),
           }
         : null,
     supplierId,
+    // The shop's code for it — only meaningful with the supplier it came from.
+    supplierCode: supplierId === null ? null : (row.articleCode ?? null),
     pricePerPack: null,
     previousPrice: null,
     priceChecked: null,
@@ -161,6 +212,14 @@ export function rowToIngredient(
  * 1 kg bag), so the receipt can price it at once. When he typed a different
  * pack, the count's meaning is his to say, on the line.
  */
+/** A pack of one item, or of the count the line prints — as the receipt charged it. */
+function packIsTheReceiptsOwn(row: BulkRow): boolean {
+  const pack = rowPack(row);
+  if (pack.kind !== 'pack' || pack.unit.toLowerCase() !== 'each') return false;
+  const count = packCountFromLine(row.description);
+  return count === null ? pack.size === 1 && packFromLine(row.description) === null : pack.size === count;
+}
+
 export function packIsPrinted(row: BulkRow): boolean {
   const printed = packFromLine(row.description);
   const pack = rowPack(row);

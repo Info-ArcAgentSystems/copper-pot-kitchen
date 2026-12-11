@@ -27,6 +27,8 @@ export function CloseTheGap({
   const [newName, setNewName] = useState('');
   /** The total as he reads it off the paper; blank until he types. */
   const [totalTyped, setTotalTyped] = useState('');
+  /** Every line, unfolded. Folded by default: the total first, then only suspects. */
+  const [allLines, setAllLines] = useState(false);
   const [newPrice, setNewPrice] = useState('');
 
   const gap = gapOf(draft);
@@ -93,8 +95,15 @@ export function CloseTheGap({
         </p>
       )}
 
+      {!allLines && flagged.size === 0 && (
+        <p className="muted">
+          No line stands out. If the total above is right, one line was misread. Check them against the
+          receipt.
+        </p>
+      )}
+
       <ol className="gap-lines">
-        {draft.lines.map((line, at) => (
+        {draft.lines.map((line, at) => (allLines || flagged.has(at) || changed.has(at)) && (
           <li key={`${at}-${line.description}`} className={flagged.has(at) ? 'gap-line gap-check' : 'gap-line'}>
             <span className="gap-desc">
               {line.description}
@@ -114,6 +123,10 @@ export function CloseTheGap({
           </li>
         ))}
       </ol>
+
+      <button type="button" className="sm" onClick={() => setAllLines((v) => !v)}>
+        {allLines ? 'Show only the lines to check' : `Show all ${draft.lines.length} lines`}
+      </button>
 
       <div className="gap-add">
         <Field label="A line it missed" autoComplete="off" value={newName} onChange={setNewName} />

@@ -4555,3 +4555,79 @@ body:has(.bulk-bar) .sous-bubble {
   align-items: end;
   gap: 8px;
 }
+
+/* ---------------------------------------------------------------------------
+   ONE TAP — an invoice as one decision (InvoiceOneTap.tsx).
+   One object on the page: no card inside it, no side-stripe, no icon tiles.
+   Hierarchy from type and space alone; figures in tabular numerals.
+   --------------------------------------------------------------------------- */
+
+.onetap {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.onetap h2 {
+  margin: 0;
+  font-size: var(--size-section);
+}
+
+.onetap-meta {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-variant-numeric: var(--num);
+}
+
+.onetap-ok {
+  margin: var(--space-3) 0 0;
+  color: var(--ok);
+  font-weight: var(--weight-semi);
+}
+
+.onetap-will {
+  margin: var(--space-4) 0 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: var(--space-1);
+  font-variant-numeric: var(--num);
+  max-width: 65ch;
+}
+
+.onetap-left,
+.onetap-needs {
+  margin-top: var(--space-4);
+}
+
+.onetap-left p,
+.onetap-needs p {
+  margin: 0 0 var(--space-2);
+}
+
+.onetap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.onetap .actions {
+  margin-top: var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Side by side when there is room; stacked, full width, on a phone — never
+   a button running off the edge. The primary stays first either way. */
+.onetap .actions button {
+  flex: 1 1 14rem;
+}
+
+/* A safety note, so never the micro size. */
+.onetap .hint {
+  margin: var(--space-3) 0 0;
+  max-width: 65ch;
+  font-size: var(--size-small);
+}

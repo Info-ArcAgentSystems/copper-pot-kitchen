@@ -210,6 +210,7 @@ export function goldenIngredients(recipes: readonly Recipe[]): Ingredient[] {
         // from it. Rule 8: null, never a stand-in zero.
         pricePerPack: null,
         previousPrice: null,
+        supplierCode: null,
         priceChecked: null,
         allergens: [],
       });

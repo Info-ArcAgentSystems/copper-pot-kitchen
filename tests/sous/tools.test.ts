@@ -46,6 +46,7 @@ const mince: Ingredient = {
   supplierId: null,
   pricePerPack: c(900),
   previousPrice: null,
+  supplierCode: null,
   priceChecked: null,
   allergens: [],
 };

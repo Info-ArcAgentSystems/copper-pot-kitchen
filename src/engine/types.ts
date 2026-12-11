@@ -187,6 +187,13 @@ export interface Ingredient {
   readonly recipeUnitsPerStockUnit: number | null;
   readonly pack: PackDefinition | null;
   readonly supplierId: SupplierId | null;
+  /**
+   * The product code `supplierId` prints for it on a receipt ("340814" at
+   * Aldi), learned from his own receipts. A repeat receipt from that supplier
+   * matches on it before any name — a code is that shop's own identity for the
+   * pack he bought. Null until a receipt teaches it.
+   */
+  readonly supplierCode: string | null;
   /** null = unpriced. Rule 8: never 0 as a stand-in. */
   readonly pricePerPack: Cents | null;
   readonly previousPrice: Cents | null;

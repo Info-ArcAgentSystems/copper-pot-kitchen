@@ -73,6 +73,7 @@ const ingredient = (id: string, name: string): Ingredient => ({
   supplierId: null,
   pricePerPack: null,
   previousPrice: null,
+  supplierCode: null,
   priceChecked: null,
   allergens: [],
 });

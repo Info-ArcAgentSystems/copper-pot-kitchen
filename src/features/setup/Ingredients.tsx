@@ -297,6 +297,12 @@ export function IngredientForm({
             }
           : null,
       supplierId: supplierId === '' ? null : (supplierId as SupplierId),
+      // The product code belongs to the supplier it was learned from: kept while
+      // the supplier is unchanged, dropped if he moves the ingredient to another.
+      supplierCode:
+        ingredient !== undefined && ingredient !== null && (ingredient.supplierId ?? '') === supplierId
+          ? ingredient.supplierCode
+          : null,
       pricePerPack: priceParse.cents,
       previousPrice: ingredient?.previousPrice ?? null,
       priceChecked: ingredient?.priceChecked ?? null,

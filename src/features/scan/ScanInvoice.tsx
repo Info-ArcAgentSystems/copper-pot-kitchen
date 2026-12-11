@@ -14,7 +14,9 @@
 import { useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository, supplierRepository } from '../../data/repositories';
-import { commitScannedPrices } from '../../scan/commit';
+import { commitScannedPrices, saveInOneTap, type OneTapResult } from '../../scan/commit';
+import { planOneTap } from '../../scan/invoiceOneTap';
+import { InvoiceOneTap, InvoiceOneTapDone } from './InvoiceOneTap';
 import { mergeInvoicePages, reviewInvoice, type InvoiceRead, type InvoiceReview } from '../../scan/invoice';
 import { tidyName } from '../../scan/jobDraft';
 import { packFromLine } from '../../scan/packFromLine';
@@ -71,6 +73,12 @@ export function ScanInvoice(): ReactNode {
   const [supplierNote, setSupplierNote] = useState<string | null>(null);
   /** Receipt lines he has said are one of his packs per item. His word, per line. */
   const [onePackEach, setOnePackEach] = useState<ReadonlySet<string>>(new Set());
+  /** New lines he has ticked or unticked against the default (not-food starts unticked). */
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
+  /** The receipt's lines, unfolded for checking. */
+  const [showLines, setShowLines] = useState(false);
+  /** What the one tap did. */
+  const [oneTapDone, setOneTapDone] = useState<OneTapResult | null>(null);
   /** The "Add all new lines" checklist is open. */
   const [bulkOpen, setBulkOpen] = useState(false);
   /** What the checklist did, said after it closes. */
@@ -83,6 +91,29 @@ export function ScanInvoice(): ReactNode {
     read === null
       ? null
       : reviewInvoice(read, { ingredients: ingredientList, suppliers: supplierList }, onePackEach);
+
+  /*
+   * ONE TAP (scan/invoiceOneTap.ts). The plan is what the one button will do,
+   * worked out against his records as they stand; the lines below it are for
+   * checking, folded until he asks for them.
+   */
+  const kitchenId = (kitchen.status === 'ready' ? kitchen.membership.kitchenId : '') as KitchenId;
+  const plan =
+    read === null || kitchen.status !== 'ready'
+      ? null
+      : planOneTap(read, { ingredients: ingredientList, suppliers: supplierList }, kitchenId, flipped);
+
+  const saveAll = async (): Promise<void> => {
+    if (read === null || plan === null) return;
+    setBusy(true);
+    setRefusal(null);
+    const result = await saveInOneTap(db, kitchenId, read, plan, today());
+    setBusy(false);
+    setOneTapDone(result);
+    if (result.ok) setRead(null);
+    ingredients.reload();
+    suppliers.reload();
+  };
 
   const togglePackEach = (description: string): void =>
     setOnePackEach((prev) => {
@@ -125,6 +156,9 @@ export function ScanInvoice(): ReactNode {
     setRefusal(null);
     setGapRead(null);
     setRead(null);
+    setFlipped(new Set());
+    setShowLines(false);
+    setOneTapDone(null);
     setSaved(null);
     setAdding(null);
     setAddedAs({});
@@ -390,7 +424,37 @@ export function ScanInvoice(): ReactNode {
         </section>
       )}
 
-      {review !== null && (
+      {oneTapDone !== null && read === null && (
+        <InvoiceOneTapDone result={oneTapDone} onAnother={() => setOneTapDone(null)} />
+      )}
+
+      {review !== null && plan !== null && (
+        <InvoiceOneTap
+          read={read as InvoiceRead}
+          plan={plan}
+          supplierName={
+            review.supplier.kind === 'matched'
+              ? review.supplier.record.name
+              : review.supplier.kind === 'missing'
+                ? null
+                : tidyName(review.supplier.read)
+          }
+          busy={busy}
+          showingLines={showLines}
+          onToggleLine={(d) =>
+            setFlipped((prev) => {
+              const next = new Set(prev);
+              if (next.has(d)) next.delete(d);
+              else next.add(d);
+              return next;
+            })
+          }
+          onSave={() => void saveAll()}
+          onShowLines={() => setShowLines((v) => !v)}
+        />
+      )}
+
+      {review !== null && (plan === null || showLines) && (
         <>
           <section className="units">
             <h2>What it read</h2>

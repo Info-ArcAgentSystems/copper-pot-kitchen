@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   countFromPrintedPack,
+  countedFromSaid,
   countPrintedPacks,
   packIsPrinted,
   rowProblem,
@@ -30,6 +31,7 @@ const have = (name: string, stockUnit = 'kg'): Ingredient => ({
   supplierId: null,
   pricePerPack: null,
   previousPrice: null,
+  supplierCode: null,
   priceChecked: null,
   allergens: [],
 });
@@ -41,20 +43,61 @@ describe('startRows — only what the receipt says', () => {
     expect(rice).toMatchObject({ name: 'Basmati Rice 1KG', packSize: '1', packUnit: 'kg', include: true });
   });
 
-  it('leaves the pack empty when the line prints no size', () => {
-    expect(sausages).toMatchObject({ packSize: '', packUnit: '' });
+  it('a line with no size is counted per item: a pack of 1 each, as the receipt charges', () => {
+    expect(sausages).toMatchObject({ stockUnit: 'each', packSize: '1', packUnit: 'each', countedFrom: 'item' });
   });
 
-  it('never fills in how he counts it', () => {
-    expect(rice.stockUnit).toBe('');
-    expect(sausages.stockUnit).toBe('');
+  it('counts from what the line measures, and says so', () => {
+    expect(rice).toMatchObject({ stockUnit: 'kg', countedFrom: 'weight' });
+    expect(countedFromSaid(rice)).toBe('the receipt prints 1 kg');
+    expect(countedFromSaid(sausages)).toBe('the receipt charges per item');
+  });
+});
+
+describe('startRows — the real Aldi receipt, 11 Dec: nothing left blank', () => {
+  const rows = startRows([
+    { description: 'POTATO WEDGES 750G', articleCode: '272038' },
+    { description: 'JUICE ORANGE FC 2L' },
+    { description: 'BUNS SEEDED 6PK' },
+    { description: 'SAUSAGES JUMBO' },
+    { description: 'CLOTHS ALL PURPOSE', food: false },
+  ]);
+
+  it('every row is ready to add without a single tap', () => {
+    const ticked = rows.filter((r) => r.include);
+    expect(ticked.map((r) => rowProblem(r, [], ticked.filter((o) => o !== r)))).toEqual([null, null, null, null]);
+  });
+
+  it('weight → kg, volume → L, a printed count → a pack of that many, nothing → per item', () => {
+    expect(rows.map((r) => [r.stockUnit, r.packSize, r.packUnit])).toEqual([
+      ['kg', '750', 'g'],
+      ['L', '2', 'l'],
+      ['each', '6', 'each'],
+      ['each', '1', 'each'],
+      ['each', '1', 'each'],
+    ]);
+  });
+
+  it('what the scanner says is not food starts unticked, and says why', () => {
+    expect(rows[4]).toMatchObject({ include: false, notFood: true });
+  });
+
+  it('the shop’s product code goes onto the ingredient — with its supplier only', () => {
+    const [wedges] = rows as [BulkRow];
+    expect(rowToIngredient(wedges, 'k1' as KitchenId, 'aldi' as SupplierId).supplierCode).toBe('272038');
+    expect(rowToIngredient(wedges, 'k1' as KitchenId, null).supplierCode).toBeNull();
+  });
+
+  it('a pack of one item, or of the printed count, is the receipt’s own — not assumed', () => {
+    expect(rowToIngredient(rows[2] as BulkRow, 'k1' as KitchenId, null).pack).toEqual({ size: 6, unit: 'each', assumed: false });
+    expect(rowToIngredient(rows[3] as BulkRow, 'k1' as KitchenId, null).pack).toEqual({ size: 1, unit: 'each', assumed: false });
   });
 });
 
 describe('rowProblem — what stops a row', () => {
-  it('needs a stock unit before anything else is enough', () => {
-    expect(rowProblem(rice, [], [])).toMatch(/how you count it/);
-    expect(rowProblem({ ...rice, stockUnit: 'kg' }, [], [])).toBeNull();
+  it('needs a stock unit — a row he has cleared is not added', () => {
+    expect(rowProblem({ ...rice, stockUnit: '' }, [], [])).toMatch(/how you count it/);
+    expect(rowProblem(rice, [], [])).toBeNull();
   });
 
   it('a printed 1 kg pack against a stock unit it cannot convert to is refused', () => {
@@ -66,7 +109,7 @@ describe('rowProblem — what stops a row', () => {
   });
 
   it('half a pack is a problem, not a guess', () => {
-    expect(rowProblem({ ...sausages, stockUnit: 'each', packSize: '6' }, [], [])).toMatch(/both/);
+    expect(rowProblem({ ...sausages, stockUnit: 'each', packSize: '6', packUnit: '' }, [], [])).toMatch(/both/);
   });
 
   it('refuses a name he already has, and two rows with one name', () => {
@@ -101,8 +144,8 @@ describe('rowToIngredient — what gets written', () => {
     expect(packIsPrinted(rice)).toBe(true);
   });
 
-  it('no pack, no pack', () => {
-    expect(rowToIngredient({ ...sausages, stockUnit: 'each' }, 'k1' as KitchenId, null).pack).toBeNull();
+  it('no pack, no pack — when he clears it', () => {
+    expect(rowToIngredient({ ...sausages, packSize: '', packUnit: '' }, 'k1' as KitchenId, null).pack).toBeNull();
   });
 });
 
@@ -114,10 +157,11 @@ describe('one-tap counts', () => {
   });
 
   it('one tap fills only empty, ticked rows with a printed weight or volume', () => {
-    const mine = rows.map((r, i) => (i === 1 ? { ...r, stockUnit: 'each' } : r));
+    const blank = rows.map((r) => ({ ...r, stockUnit: '' }));
+    const mine = blank.map((r, i) => (i === 1 ? { ...r, stockUnit: 'each' } : r));
     const off = mine.map((r, i) => (i === 0 ? { ...r, include: false } : r));
     expect(countPrintedPacks(off).map((r) => r.stockUnit)).toEqual(['', 'each', '', '']);
-    expect(countPrintedPacks(rows).map((r) => r.stockUnit)).toEqual(['kg', 'L', '', '']);
+    expect(countPrintedPacks(blank).map((r) => r.stockUnit)).toEqual(['kg', 'L', '', '']);
   });
 
   it('what it fills prices: a 750 g pack counted by the kg has no problem', () => {

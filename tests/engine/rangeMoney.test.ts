@@ -55,6 +55,7 @@ const mince = (over: Partial<Ingredient> = {}): Ingredient => ({
   supplierId: null,
   pricePerPack: c(900),
   previousPrice: null,
+  supplierCode: null,
   priceChecked: null,
   allergens: [],
   ...over,

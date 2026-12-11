@@ -60,6 +60,8 @@ export type IngredientRow = {
   previous_price: number | null;
   price_checked: string | null;
   allergens: string[] | null;
+  /** The supplier's own product code for it ("340814" at Aldi). */
+  supplier_code: string | null;
 }
 
 export type StockRow = {

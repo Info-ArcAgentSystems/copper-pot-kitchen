@@ -509,10 +509,14 @@ of bookings, a menu, a recipe — set documentKind to "other", say in a few word
 and return no lines. Never turn bookings, dishes or names into invoice lines.
 
 CURRENCY. Copy the currency symbol or code printed with the prices or totals into
-currencyPrinted ("€", "£", "GBP"). Null when none is printed. Do not convert anything.
+currencyPrinted ("€", "EUR", "£", "GBP"). Null when none is printed. A single letter after
+a price is a VAT code, never a currency. Do not convert anything.
 
 EVERY LINE, ONCE, AS PRINTED. List every priced line on the page, top to bottom — food,
-non-food, bags, and discount lines (as a negative figure). Never skip a line, never merge
+non-food, bags, and discount lines (as a negative figure). NOT lines: the VAT summary
+(rows like "C 13.5% Net 3.25 Vat 0.44"), card and payment details, tendered, change.
+A letter printed after a price ("2.79 D") is a VAT code, not part of the price and not
+a currency. Keep each price on the line it is printed beside — read across the line. Never skip a line, never merge
 two lines, never add a line that is not printed. If a line is too small or blurred to
 read, put its description in uncertain and its figure as null — never a figure you think
 is likely. The lines are checked against the printed total, so a guessed figure is caught

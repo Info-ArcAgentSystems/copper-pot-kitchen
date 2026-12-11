@@ -473,14 +473,35 @@ export async function parseRecipeCard(
  * copied nothing, from a pound or dollar sign on a line total it quoted. A euro
  * sign, "EUR", or nothing printed at all is null: euro, as before.
  */
+/**
+ * A figure for CHECKING a receipt against its own total — never for pricing.
+ * A pound or dollar sign is allowed here (it is stripped), because a sterling
+ * receipt must still add up before its items are offered as ingredients.
+ */
+function checkFigure(value: unknown): number | null {
+  if (typeof value === 'string') return numeric(value.replace(/[£$]/gu, ''));
+  return numeric(value);
+}
+
+/** A VAT-rate summary row: optional VAT code, a percentage, then net/VAT words. */
+const VAT_ROW = /^\s*[A-Z]?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*(?:net|vat|tax)?\b/i;
+
 export function foreignCurrencyOf(
   printed: string | null,
   lines: readonly Record<string, unknown>[],
 ): string | null {
+  /*
+   * Only a RECOGNISED foreign currency makes a receipt foreign. FOUND LIVE: Aldi
+   * prints a VAT code after every price ("2.79 D", "0.99 E"); one piece of a
+   * receipt reported "E" as its currency, the whole receipt was taken as
+   * foreign — and a foreign receipt skips the total check. Anything this list
+   * does not know is not evidence of another currency, so it is not treated as
+   * one.
+   */
   if (printed !== null && printed.trim() !== '') {
     const p = printed.trim();
-    if (/€|\beur(o|os)?\b/i.test(p)) return null;
-    return p;
+    if (/£|\bgbp\b|\bstg\b|sterling|\bpounds?\b/i.test(p)) return p;
+    if (/\$|\busd\b|\bdollars?\b/i.test(p)) return p;
   }
   for (const line of lines) {
     const raw = line['lineTotalPrinted'];
@@ -517,7 +538,7 @@ export function validateInvoice(raw: unknown): InvoiceReply {
       printedTotalsCents: Array.isArray(r['totalsPrinted'])
         ? (r['totalsPrinted'] as unknown[]).flatMap((t) => {
             const amount =
-              t !== null && typeof t === 'object' ? numeric((t as Record<string, unknown>)['amount']) : null;
+              t !== null && typeof t === 'object' ? checkFigure((t as Record<string, unknown>)['amount']) : null;
             return amount === null ? [] : [toCents(amount) as number];
           })
         : [],
@@ -531,6 +552,10 @@ export function validateInvoice(raw: unknown): InvoiceReply {
         ? rawLines
             .map((line): InvoiceLine | null => {
               const description = text(line['description']);
+              // A VAT summary row ("C 13.5% Net 3.25") is not something bought.
+              // FOUND LIVE: read as three extra "items". Dropping it cannot help
+              // a wrong reading pass — the bought lines must still sum to the total.
+              if (description !== null && VAT_ROW.test(description)) return null;
               if (description === null) return null;
 
               const measured = quantityAndUnit(line['quantity'], line['unit']);
@@ -561,12 +586,14 @@ export function validateInvoice(raw: unknown): InvoiceReply {
                     : typeof raw === 'string' && raw.trim() !== ''
                       ? raw.trim()
                       : null;
+                const figure = checkFigure(raw);
                 return {
                   description,
                   quantity: measured.quantity,
                   unit: measured.unit,
                   lineTotalCents: null,
                   printedForeign: shown,
+                  foreignCheckCents: figure === null ? null : (toCents(figure) as number),
                 };
               }
 

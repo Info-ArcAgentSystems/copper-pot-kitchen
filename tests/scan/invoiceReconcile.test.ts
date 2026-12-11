@@ -97,8 +97,16 @@ describe('reconcileReason — the real Aldi receipt', () => {
     expect(reconcileReason(receipt({ lines, printedTotalsCents: [10000, 12300] }))).toBeNull();
   });
 
-  it('a foreign receipt is not checked — nothing is priced from it anyway', () => {
-    expect(reconcileReason(receipt({ foreignCurrency: '£', printedTotalsCents: [] }))).toBeNull();
+  it('a foreign receipt is checked too, in its own currency', () => {
+    const lines = [
+      { description: 'Butter', quantity: 1, unit: null, lineTotalCents: null, printedForeign: '£2.45', foreignCheckCents: 245 },
+      { description: 'Eggs', quantity: 1, unit: null, lineTotalCents: null, printedForeign: '£3.10', foreignCheckCents: 310 },
+    ];
+    expect(reconcileReason(receipt({ foreignCurrency: '£', lines, printedTotalsCents: [555] }))).toBeNull();
+    expect(reconcileReason(receipt({ foreignCurrency: '£', lines, printedTotalsCents: [600] }))).toContain(
+      'add up to £5.55, but the receipt’s total is £6.00',
+    );
+    expect(reconcileReason(receipt({ foreignCurrency: '£', lines, printedTotalsCents: [] }))).toContain('No total was read');
   });
 
   it('a PDF read page by page is checked as one receipt', () => {
@@ -215,5 +223,45 @@ describe('a piece read on its own says which piece it is', () => {
       },
     }, { index: 3, of: 7 });
     expect(body).toEqual({ image: 'data:image/jpeg;base64,C', mode: 'invoice', part: { index: 3, of: 7 } });
+  });
+});
+
+
+describe('found live on the Aldi receipt, 11 Dec', async () => {
+  const { foreignCurrencyOf, validateInvoice } = await import('../../src/scan/parseImage');
+
+  it('a VAT code letter is not a currency — "E", "D", "C" are euro receipts', () => {
+    for (const code of ['E', 'D', 'C', 'e', 'EUR', '€']) expect(foreignCurrencyOf(code, [])).toBeNull();
+    for (const real of ['£', 'GBP', 'STG', '$', 'USD']) expect(foreignCurrencyOf(real, [])).toBe(real);
+  });
+
+  it('the VAT summary rows are not items', () => {
+    const out = validateInvoice({
+      read: {
+        supplier: 'Aldi', invoiceDate: null, uncertain: [], currencyPrinted: 'E',
+        totalsPrinted: [{ label: 'Total', amount: 3.18 }],
+        lines: [
+          { description: 'GARLIC', quantity: 1, unit: null, lineTotalPrinted: 0.49 },
+          { description: 'RASPBERRIES 125G', quantity: 1, unit: null, lineTotalPrinted: 2.49 },
+          { description: 'C 13.5% Net', quantity: null, unit: null, lineTotalPrinted: 3.25 },
+          { description: 'D 23.0% Net', quantity: null, unit: null, lineTotalPrinted: 11.02 },
+          { description: 'E 00.0% Net', quantity: null, unit: null, lineTotalPrinted: 119.15 },
+        ],
+      },
+    });
+    if (out.kind !== 'read') throw new Error('expected a read');
+    expect(out.read.foreignCurrency).toBeNull();
+    expect(out.read.lines.map((l) => l.description)).toEqual(['GARLIC', 'RASPBERRIES 125G']);
+  });
+
+  it('the live read — prices slipped a line around Pudding White — is refused', () => {
+    const lines = ALDI_LINES.map((l) =>
+      l.description === 'SPONGE SCOURERS' ? { ...l, lineTotalCents: 79 } : l,
+    ).map((l, i, all) =>
+      l.description === 'PUDDING WHITE' && all[i + 1]?.description === 'SPONGE SCOURERS'
+        ? { ...l, lineTotalCents: 75 }
+        : l,
+    );
+    expect(reconcileReason(receipt({ lines }))).toContain('€136.19');
   });
 });

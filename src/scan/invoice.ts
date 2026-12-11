@@ -76,6 +76,12 @@ export interface InvoiceRead {
      * page only, so he still sees what he paid. Shown, never priced.
      */
     readonly printedForeign?: string | null;
+    /**
+     * On a foreign receipt only: the printed figure in that currency's minor
+     * units, used ONLY to check the lines against the receipt's own total.
+     * Never priced — `lineTotalCents` stays null.
+     */
+    readonly foreignCheckCents?: number | null;
   }[];
   readonly uncertain: readonly { readonly field: string; readonly saw: string | null }[];
 }
@@ -116,6 +122,7 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
             ...l,
             lineTotalCents: null,
             printedForeign: l.lineTotalCents === null ? null : (l.lineTotalCents / 100).toFixed(2),
+            foreignCheckCents: l.lineTotalCents,
           }))
         : p.lines,
     ),
@@ -175,19 +182,27 @@ export function notAnInvoiceReason(read: InvoiceRead): string | null {
  * Not applied to a foreign-currency receipt: nothing is priced from it anyway.
  */
 export function reconcileReason(read: InvoiceRead): string | null {
-  if (read.foreignCurrency !== null) return null;
+  // A foreign receipt is checked too, in its own currency — its items are still
+  // offered as ingredients, and a misread name is as wrong as a misread price.
+  // FOUND LIVE: skipping it let a VAT letter "E", taken for a currency, wave a
+  // misread receipt straight past the check.
+  const foreign = read.foreignCurrency !== null;
+  const figure = (l: InvoiceRead['lines'][number]): number | null =>
+    foreign ? (l.foreignCheckCents ?? null) : l.lineTotalCents;
+  const money = (cents: number): string =>
+    foreign ? `${read.foreignCurrency ?? ''}${(cents / 100).toFixed(2)}` : euro(cents);
   const totals = read.printedTotalsCents ?? [];
   if (totals.length === 0) {
     return 'No total was read off this receipt, so its lines can’t be checked against it — and an unchecked reading can be wrong without looking wrong. Nothing from it is used. Photograph it again with the total in the picture.';
   }
-  const unread = read.lines.filter((l) => l.lineTotalCents === null).length;
+  const unread = read.lines.filter((l) => figure(l) === null).length;
   if (unread > 0) {
     return `${unread} line${unread === 1 ? '' : 's'} had no price read, so the lines can’t be checked against the receipt’s total. Nothing from it is used. ${RETAKE}`;
   }
-  const sum = read.lines.reduce((acc, l) => acc + (l.lineTotalCents ?? 0), 0);
+  const sum = read.lines.reduce((acc, l) => acc + (figure(l) ?? 0), 0);
   if (totals.includes(sum)) return itemCountReason(read);
-  const printed = [...new Set(totals)].map(euro).join(' / ');
-  return `The ${read.lines.length} lines read add up to ${euro(sum)}, but the receipt’s total is ${printed} — so at least one line was misread, missed or made up. Nothing from it is used. ${RETAKE}`;
+  const printed = [...new Set(totals)].map(money).join(' / ');
+  return `The ${read.lines.length} lines read add up to ${money(sum)}, but the receipt’s total is ${printed} — so at least one line was misread, missed or made up. Nothing from it is used. ${RETAKE}`;
 }
 
 /**

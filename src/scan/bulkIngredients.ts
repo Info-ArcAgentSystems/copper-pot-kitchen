@@ -171,3 +171,31 @@ export function packIsPrinted(row: BulkRow): boolean {
     pack.unit.toLowerCase() === printed.unit
   );
 }
+
+/** The three ways a shop line is usually counted, offered as one-tap choices. */
+export const COUNT_CHOICES: readonly string[] = ['kg', 'L', 'each'];
+
+/**
+ * How a row could be counted, from the pack PRINTED on its line: weight packs
+ * by the kg, volume packs by the litre. Null when no pack is printed, or the
+ * printed pack is a count ("8 PK") — that one is his call.
+ *
+ * An OFFER, put on rows only by his tap ("Count the 12 printed packs…"). The
+ * printed "750G" is the evidence; nothing here comes from what a thing is called.
+ */
+export function countFromPrintedPack(row: BulkRow): string | null {
+  if (!packIsPrinted(row)) return null;
+  const unit = row.packUnit.trim().toLowerCase();
+  if (unit === 'g' || unit === 'kg') return 'kg';
+  if (unit === 'ml' || unit === 'cl' || unit === 'l') return 'L';
+  return null;
+}
+
+/** His one tap: every ticked row with no count yet, and a printed weight or volume, gets it. */
+export function countPrintedPacks(rows: readonly BulkRow[]): BulkRow[] {
+  return rows.map((r) => {
+    if (!r.include || r.stockUnit.trim() !== '') return r;
+    const unit = countFromPrintedPack(r);
+    return unit === null ? r : { ...r, stockUnit: unit };
+  });
+}

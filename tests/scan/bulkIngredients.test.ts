@@ -8,6 +8,8 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  countFromPrintedPack,
+  countPrintedPacks,
   packIsPrinted,
   rowProblem,
   rowToIngredient,
@@ -101,5 +103,27 @@ describe('rowToIngredient — what gets written', () => {
 
   it('no pack, no pack', () => {
     expect(rowToIngredient({ ...sausages, stockUnit: 'each' }, 'k1' as KitchenId, null).pack).toBeNull();
+  });
+});
+
+describe('one-tap counts', () => {
+  const rows = startRows(['POTATO WEDGES 750G', 'JUICE ORANGE FC 2L', 'DINNER ROLL 8 PK', 'GARLIC']);
+
+  it('counts printed weight packs by the kg and volume packs by the litre — only those', () => {
+    expect(rows.map(countFromPrintedPack)).toEqual(['kg', 'L', null, null]);
+  });
+
+  it('one tap fills only empty, ticked rows with a printed weight or volume', () => {
+    const mine = rows.map((r, i) => (i === 1 ? { ...r, stockUnit: 'each' } : r));
+    const off = mine.map((r, i) => (i === 0 ? { ...r, include: false } : r));
+    expect(countPrintedPacks(off).map((r) => r.stockUnit)).toEqual(['', 'each', '', '']);
+    expect(countPrintedPacks(rows).map((r) => r.stockUnit)).toEqual(['kg', 'L', '', '']);
+  });
+
+  it('what it fills prices: a 750 g pack counted by the kg has no problem', () => {
+    const [wedges] = countPrintedPacks(rows);
+    expect(wedges !== undefined && rowProblem(wedges, [], [])).toBeNull();
+    const juice = countPrintedPacks(rows)[1];
+    expect(juice !== undefined && rowProblem(juice, [], [])).toBeNull();
   });
 });

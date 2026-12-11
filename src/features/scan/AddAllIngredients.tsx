@@ -14,7 +14,10 @@ import { useState, type ReactNode } from 'react';
 import { supabaseDb } from '../../data/client';
 import { ingredientRepository } from '../../data/repositories';
 import {
+  COUNT_CHOICES,
   NEEDS_COUNT,
+  countFromPrintedPack,
+  countPrintedPacks,
   packIsPrinted,
   rowProblem,
   rowToIngredient,
@@ -59,6 +62,9 @@ export function AddAllIngredients({
   };
 
   const ready = rows.filter((r, i) => r.include && problemOf(i) === null);
+  const printedToCount = rows.filter(
+    (r) => r.include && r.stockUnit.trim() === '' && countFromPrintedPack(r) !== null,
+  ).length;
   const waiting = rows.filter((r, i) => r.include && problemOf(i) !== null).length;
 
   const addAll = async (): Promise<void> => {
@@ -86,6 +92,16 @@ export function AddAllIngredients({
         receipt can’t tell that. A pack size is filled in only where the line prints it. Untick any
         you don’t want.
       </p>
+
+      {/* One tap for every row whose line PRINTS a weight or volume — "750G"
+          is counted by the kg, "2L" by the litre. Rows without one stay his. */}
+      {printedToCount > 0 && (
+        <div className="actions">
+          <button type="button" onClick={() => setRows((all) => countPrintedPacks(all))}>
+            Count the {printedToCount} printed pack{printedToCount === 1 ? '' : 's'} by kg or L
+          </button>
+        </div>
+      )}
 
       <ul className="bulk-rows">
         {rows.map((row, at) => {
@@ -116,6 +132,18 @@ export function AddAllIngredients({
                     placeholder="kg, L, each, bag…"
                     required
                   />
+                  <div className="scan-need-actions">
+                    {COUNT_CHOICES.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        className={row.stockUnit === u ? 'sm primary' : 'sm'}
+                        onClick={() => patch(at, { stockUnit: u })}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
                   <div className="bulk-pack">
                     <Field
                       label="Pack size"

@@ -92,7 +92,7 @@ export function CloseTheGap({
               why:
                 flagged.size > 0
                   ? 'Check the highlighted lines against the paper receipt.'
-                  : 'Check each line, or the total, against the paper receipt.',
+                  : `No line stands out. If the receipt’s total is ${money(gap.sumCents)}, type that: the lines already add up to it.`,
             }
           : { head: 'Not matching yet', why: gap.reason ?? 'Check the lines against the paper receipt.' };
 

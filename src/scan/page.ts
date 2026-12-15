@@ -131,9 +131,17 @@ export function shortDate(iso: string): string | null {
  *
  * "PAUL - CATERING 20/21st NOV'26" → November 2026, days [20, 21].
  *
- * A TWO-DIGIT YEAR NEEDS ITS APOSTROPHE. "Nov '26" is 2026. "Nov 26" is not
- * read as a year at all — 26 could just as well be the 26th — so the title
- * then states no year and nothing is built from it.
+ * A TWO-DIGIT YEAR NEEDS ITS APOSTROPHE — unless the title has already
+ * named its days. "Nov '26" is 2026. "Nov 26" on its own is not read as a year
+ * at all — 26 could just as well be the 26th. But in "19/20th DEC 26" the days
+ * are already written before the month, so the number after it can only be the
+ * year. FOUND LIVE (15 Dec): the scanner twice dropped the small handwritten
+ * apostrophe in "DEC'26", and a clearly dated page asked for its month. Every
+ * date built from a title still goes to the owner to confirm, beside the
+ * weekday check, so a wrong year shows as "Saturday does NOT match".
+ *
+ * A dash between two days is a RANGE: "WEEKEND 18 - 22 DEC" covers the 18th to
+ * the 22nd, so the 19th is one of its days, not a disagreement with it.
  */
 export function monthYearFromHeader(
   header: string | null,
@@ -147,15 +155,26 @@ export function monthYearFromHeader(
   const month = MONTHS.indexOf((monthMatch[1] ?? '').slice(0, 3)) + 1;
   const after = text.slice(monthMatch.index + monthMatch[0].length);
 
-  const four = /^\s*['’]?\s*(\d{4})\b/.exec(after);
-  const two = /^\s*['’]\s*(\d{2})\b/.exec(after);
-  const year = four !== null ? Number(four[1]) : two !== null ? 2000 + Number(two[1]) : null;
-  if (year === null) return null;
-
   const before = text.slice(0, monthMatch.index);
-  const days = [...before.matchAll(/(\d{1,2})(?:st|nd|rd|th)?/g)]
+  const listed = [...before.matchAll(/(\d{1,2})(?:st|nd|rd|th)?/g)]
     .map((m) => Number(m[1]))
     .filter((d) => d >= 1 && d <= 31);
+
+  const four = /^\s*['’]?\s*(\d{4})\b/.exec(after);
+  const two = /^\s*['’]\s*(\d{2})\b/.exec(after);
+  // Only after days the title has already named, and never "26th".
+  const bare = listed.length > 0 ? /^\s*(\d{2})\b(?!\s*(?:st|nd|rd|th))/.exec(after) : null;
+  const short = two ?? bare;
+  const year = four !== null ? Number(four[1]) : short !== null ? 2000 + Number(short[1]) : null;
+  if (year === null) return null;
+
+  const range = /(\d{1,2})(?:st|nd|rd|th)?\s*[-–—]\s*(\d{1,2})(?:st|nd|rd|th)?/.exec(before);
+  const from = range === null ? null : Number(range[1]);
+  const to = range === null ? null : Number(range[2]);
+  const days =
+    from !== null && to !== null && from >= 1 && to <= 31 && to > from
+      ? [...new Set([...listed, ...Array.from({ length: to - from + 1 }, (_, i) => from + i)])].sort((a, b) => a - b)
+      : listed;
 
   return { month, year, days };
 }
@@ -325,6 +344,36 @@ export interface PageDraft {
    * title to build dates from. Null until he does.
    */
   readonly monthGiven?: string | null;
+  /**
+   * Headings seen on the page with no booking read under them — a booking may
+   * be missing. FOUND LIVE (15 Dec): a whole booking under "Mary - Tranquility
+   * House" came back only as an "unsure about" note, and the page looked
+   * finished with one job fewer than the sheet. A missing job looks like no
+   * job, so this is said loudly rather than in a grey line.
+   */
+  readonly headingsWithoutJobs?: readonly string[];
+}
+
+/** Headings the read saw but put no booking under. See `PageDraft`. */
+export function headingsWithoutJobs(page: PageRead): string[] {
+  const norm = (t: string | null): string => (t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const withJobs = page.blocks.filter((b) => b.sittings.length > 0);
+  const covered = (saw: string): boolean =>
+    withJobs.some((b) => {
+      const names = [norm(b.customer), norm(b.property)].filter((n) => n !== '');
+      return names.length > 0 && names.every((n) => norm(saw).includes(n));
+    });
+
+  const empty = page.blocks
+    .filter((b) => b.sittings.length === 0)
+    .map((b) => [b.customer, b.property].filter((x) => x !== null && x.trim() !== '').join(' - '))
+    .filter((label) => label !== '');
+  const unsure = page.uncertain
+    .filter((u) => /block|heading/i.test(u.field) && u.saw !== null && u.saw.trim() !== '')
+    .map((u) => u.saw as string)
+    .filter((saw) => !covered(saw));
+
+  return [...new Set([...empty, ...unsure])];
 }
 
 /**
@@ -525,6 +574,7 @@ export function draftPage(
     unplaced: page.unplaced,
     uncertain: page.uncertain,
     headerDatesConfirmed: false,
+    headingsWithoutJobs: headingsWithoutJobs(page),
   };
 }
 

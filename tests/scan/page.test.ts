@@ -21,6 +21,7 @@ import {
   guestsFromWording,
   jobGaps,
   monthYearFromHeader,
+  headingsWithoutJobs,
   needsDateConfirm,
   saveable,
   setHeading,
@@ -166,6 +167,12 @@ describe('dateFromHeader — the day on the line, the month and year in the titl
     expect(monthYearFromHeader('Catering Nov 26')).toBeNull();
     expect(monthYearFromHeader("Catering Nov '26")?.year).toBe(2026);
     expect(monthYearFromHeader('Catering November 2026')?.year).toBe(2026);
+    // FOUND LIVE: the scanner dropped the apostrophe in "DEC'26". With the days
+    // already written before the month, the number after it can only be the year.
+    expect(monthYearFromHeader('PAUL - CATERING 19/20th DEC 26')).toEqual({ month: 12, year: 2026, days: [19, 20] });
+    // …but never a "26th", and never without days before the month.
+    expect(monthYearFromHeader('19/20th DEC 26th')).toBeNull();
+    expect(monthYearFromHeader('Catering DEC 26')).toBeNull();
   });
 
   it('refuses a date that does not exist', () => {
@@ -790,5 +797,58 @@ describe('validatePage — the browser and the scanner can ship in either order'
     });
 
     expect(reply.kind === 'read' && reply.page.blocks[0]?.sittings[0]?.guests).toBeNull();
+  });
+});
+
+
+describe('a page title can give a range of days', () => {
+  it('"18 - 22 DEC 2026" covers every day from the 18th to the 22nd', () => {
+    expect(monthYearFromHeader('WEEKEND 18 - 22 DEC 2026')?.days).toEqual([18, 19, 20, 21, 22]);
+    expect(dateFromHeader('SAT 19TH', 'WEEKEND 18 - 22 DEC 2026')?.disagreesWithHeader).toBe(false);
+    expect(dateFromHeader('WED 23RD', 'WEEKEND 18 - 22 DEC 2026')?.disagreesWithHeader).toBe(true);
+  });
+
+  it('a slash still lists days, not a range', () => {
+    expect(monthYearFromHeader("PAUL - CATERING 19/22nd DEC'26")?.days).toEqual([19, 22]);
+  });
+});
+
+describe('a heading with no booking read under it is called out', () => {
+  const block = (customer: string, property: string, sittings: SittingRead[]) => ({ customer, property, phone: null, sittings });
+  const one = [sitting({ dayWritten: 'FRI 18TH' })];
+
+  it('names a heading the scanner was only unsure about', () => {
+    const read: PageRead = {
+      pageHeader: 'WEEKEND 18 - 22 DEC 2026',
+      blocks: [block('Siobhan', 'Harbour View Lodge', one)],
+      unplaced: [],
+      uncertain: [{ field: 'blocks', saw: 'Mary - Tranquility House' }],
+    };
+    expect(headingsWithoutJobs(read)).toEqual(['Mary - Tranquility House']);
+  });
+
+  it('names a heading read with no bookings under it', () => {
+    const read: PageRead = {
+      pageHeader: null,
+      blocks: [block('Siobhan', 'Harbour View Lodge', one), block('Mary', 'Tranquility House', [])],
+      unplaced: [],
+      uncertain: [],
+    };
+    expect(headingsWithoutJobs(read)).toEqual(['Mary - Tranquility House']);
+  });
+
+  it('stays quiet when the doubted heading did get its bookings', () => {
+    const read: PageRead = {
+      pageHeader: null,
+      blocks: [block('Mary', 'Tranquility House', one)],
+      unplaced: [],
+      uncertain: [{ field: 'blocks', saw: 'Mary - Tranquility House' }],
+    };
+    expect(headingsWithoutJobs(read)).toEqual([]);
+  });
+
+  it('ignores doubts that are not about a heading', () => {
+    const read: PageRead = { pageHeader: null, blocks: [block('Aoife', 'Pandoras Cottage', one)], unplaced: [], uncertain: [{ field: 'pageHeader', saw: 'smudged' }] };
+    expect(headingsWithoutJobs(read)).toEqual([]);
   });
 });

@@ -514,9 +514,11 @@ export function ScanJobSheet(): ReactNode {
           <p className="scan-need-who">All jobs on this page · dates</p>
           <p className="scan-need-what">Which month is this sheet for?</p>
           <p className="muted">
-            No month or year was read off the page. The lines say{' '}
-            {undated.map((j) => `“${j.meta.dayWritten ?? ''}”`).join(', ')} — pick the month and
-            every one of them gets its date.
+            {page.header === null
+              ? 'No title with a month and year was read off the page.'
+              : `The title was read as “${page.header}”, and no month and year could be taken from it for certain, so none is guessed.`}{' '}
+            The lines say {undated.map((j) => `“${j.meta.dayWritten ?? ''}”`).join(', ')}. Pick the month and every
+            one of them gets its date.
           </p>
           <div className="scan-need-actions scan-need-type">
             <ChoiceField
@@ -1353,6 +1355,17 @@ export function ScanJobSheet(): ReactNode {
                 : `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} found on this page`}
             </p>
             {underLine() !== null && <p className="muted">{underLine()}</p>}
+            {(page.headingsWithoutJobs ?? []).length > 0 && (
+              <div className="unresolved-block" role="alert">
+                <p>
+                  <strong>A booking may be missing.</strong>{' '}
+                  {(page.headingsWithoutJobs ?? []).map((h) => `“${h}”`).join(', ')}{' '}
+                  {(page.headingsWithoutJobs ?? []).length === 1 ? 'was' : 'were'} seen on the page, but no job was
+                  read under {(page.headingsWithoutJobs ?? []).length === 1 ? 'it' : 'them'}. Check the sheet: if a
+                  booking is missing here, scan the page again.
+                </p>
+              </div>
+            )}
             {page.unplaced.length === 0 ? (
               jobs.length > 0 && <p className="scan-placed">✓ Every line on the page was placed in a job</p>
             ) : (

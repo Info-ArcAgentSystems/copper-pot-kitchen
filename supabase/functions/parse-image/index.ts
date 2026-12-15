@@ -267,6 +267,9 @@ A PAGE USUALLY HOLDS SEVERAL BOOKINGS. Report every one of them.
   belong to that booking. Each booking is one entry in its heading's sittings.
 - NEVER merge two bookings into one, and never drop one. Two lines with different days are
   two bookings, even under the same heading. So are two times on the same day.
+- A HEADING ALWAYS COMES WITH ITS BOOKINGS. Never report a heading only in uncertain. If you
+  are unsure how a heading is spelt, still put it in blocks with every booking written under
+  it, and name the doubt in uncertain as well. A booking left out is a job nobody cooks for.
 - A line you cannot place under any booking goes in unplaced, verbatim.
 
 YOU REPORT, YOU DO NOT INTERPRET. Copy what is written. Do not correct spelling, do not
@@ -279,8 +282,9 @@ from something the owner wrote himself. A null costs him ten seconds; a guess co
 
 In particular:
 - Copy the page's title line into pageHeader, verbatim — it often carries the month and year
-  ("WEEKEND 20/21 DEC 2026"). Always fill it when the page has a title; it is how every date
-  on the page is worked out.
+  ("WEEKEND 20/21 DEC 2026", "PAUL - CATERING 19/20th DEC'26"). Always fill it when the page
+  has a title; it is how every date on the page is worked out. Keep every apostrophe and
+  slash exactly as written: "DEC'26" stays "DEC'26", never "DEC 26".
 - Copy each booking's day exactly as written into dayWritten ("SAT 21ST", "FRI. 20TH"). Always
   fill it when the booking line gives a day — put only the day there, and the time in
   timeWording. Give serviceDate only when

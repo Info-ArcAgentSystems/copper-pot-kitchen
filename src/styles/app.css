@@ -4631,3 +4631,430 @@ body:has(.bulk-bar) .sous-bubble {
   max-width: 65ch;
   font-size: var(--size-small);
 }
+
+/* ---------------------------------------------------------------------------
+   SCAN AN INVOICE, redesigned (Dec 2026).
+   Reading: the file, real progress, a way out (ScanProgress.tsx).
+   Not adding up: one sum to check at arm's length, then every line editable
+   where it sits, likely misreads highlighted (CloseTheGap.tsx).
+   --------------------------------------------------------------------------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A quiet action: no fill, no border, still a full tap target. */
+button.ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.ghost:hover {
+    background: var(--button-hover);
+    color: var(--text);
+  }
+}
+
+.scan-progress,
+.scan-failed,
+.gap {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.scan-progress-head,
+.scan-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.scan-progress-file,
+.scan-file-name {
+  margin: 0;
+  font-weight: var(--weight-semi);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.scan-progress-head p {
+  margin: 0;
+}
+
+.scan-progress-track {
+  position: relative;
+  /* Thickness from padding: a bar is not a tap target. */
+  padding-top: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--button-bg);
+}
+
+.scan-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: var(--accent);
+  transition: transform 0.4s var(--ease-out);
+}
+
+/* "Working", laid over the real fraction — never a percentage of its own. */
+.scan-progress-sweep {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  animation: reading-sweep 1.4s linear infinite;
+}
+
+.scan-progress-stages {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-progress-stages li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.scan-progress-dot {
+  flex: none;
+  width: 22px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+}
+
+.scan-progress-stages .is-done .scan-progress-dot {
+  border-color: var(--ok);
+  background: var(--ok);
+  box-shadow: inset 0 0 0 4px var(--card);
+}
+
+.scan-progress-stages .is-now {
+  font-weight: var(--weight-semi);
+}
+
+.scan-progress-stages .is-now .scan-progress-dot {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 5px var(--card);
+  background: var(--accent);
+}
+
+.scan-progress-slow {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-button);
+  background: var(--warn-bg);
+  color: var(--text);
+}
+
+.scan-progress .actions button,
+.gap-bar .actions button {
+  flex: 0 0 auto;
+}
+
+.scan-failed h2,
+.gap h2 {
+  margin: 0;
+}
+
+.scan-failed h2 {
+  color: var(--danger, var(--text));
+}
+
+.scan-failed p,
+.gap > p {
+  margin: 0;
+}
+
+.scan-failed .actions {
+  flex-wrap: wrap;
+}
+
+.scan-failed .actions button {
+  flex: 1 1 12rem;
+}
+
+/* The sum: lines read, the total as read, and the gap in words. */
+.gap-tally {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.gap-tally-cell,
+.gap-status {
+  flex: 1 1 13rem;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+}
+
+.gap-tally-cell + .gap-tally-cell {
+  border-left: 1px solid var(--border);
+}
+
+.gap-tally-cell p {
+  margin: 0;
+}
+
+.gap-tally-label {
+  color: var(--text-muted);
+  font-size: var(--size-label);
+  font-weight: var(--weight-semi);
+}
+
+.gap-tally-figure {
+  font-size: var(--size-h1);
+  font-weight: var(--weight-bold, 700);
+}
+
+.gap-tally .field {
+  margin: 0;
+}
+
+.gap-tally .field input {
+  font-size: var(--size-section);
+  font-weight: var(--weight-bold, 700);
+}
+
+.gap-status {
+  align-content: center;
+  border-left: 1px solid var(--border);
+}
+
+.gap-status p {
+  margin: 0;
+}
+
+.gap-status.is-off {
+  background: var(--warn-bg);
+}
+
+.gap-status.is-ok {
+  background: color-mix(in srgb, var(--ok) 10%, var(--card));
+}
+
+.gap-status-head {
+  font-size: var(--size-h1);
+  font-weight: var(--weight-bold, 700);
+  line-height: 1.15;
+}
+
+.gap-status.is-ok .gap-status-head {
+  color: var(--ok);
+}
+
+/* Every line, editable where it sits. */
+.gap-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.gap-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.gap-table th,
+.gap-table td {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.gap-table thead th {
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--size-label);
+}
+
+.gap-table tbody th {
+  font-weight: var(--weight-semi);
+}
+
+.gap-table .num-col {
+  text-align: right;
+  width: 9rem;
+}
+
+.gap-table tfoot th,
+.gap-table tfoot td {
+  border-top: 2px solid var(--text);
+  border-bottom: 0;
+  font-weight: var(--weight-bold, 700);
+}
+
+.gap-group th {
+  background: var(--surface);
+  font-size: var(--size-label);
+  color: var(--text-muted);
+}
+
+.gap-row.is-check th,
+.gap-row.is-check td {
+  background: var(--warn-bg);
+}
+
+.gap-desc,
+.gap-flag,
+.gap-note {
+  display: block;
+}
+
+.gap-flag {
+  color: var(--warn);
+  font-size: var(--size-small);
+  font-weight: var(--weight-semi);
+}
+
+.gap-note {
+  font-size: var(--size-small);
+  font-weight: normal;
+}
+
+.gap-price {
+  width: 7.5rem;
+  text-align: right;
+}
+
+.gap-missed summary {
+  cursor: pointer;
+  min-height: var(--touch-min, 44px);
+  display: flex;
+  align-items: center;
+  font-weight: var(--weight-semi);
+}
+
+.gap-missed .gap-add {
+  margin-top: var(--space-3);
+}
+
+/* The action row: the status again, beside the button it explains. */
+.gap-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.gap-bar-status {
+  margin: 0;
+  font-weight: var(--weight-semi);
+  color: var(--warn);
+}
+
+.gap-bar-status.is-ok {
+  color: var(--ok);
+}
+
+@media (max-width: 560px) {
+  .scan-progress,
+  .scan-failed,
+  .gap {
+    padding: var(--space-4);
+  }
+  .gap-tally-cell + .gap-tally-cell,
+  .gap-status {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  /* On a phone each line is a small block: the name across, then its
+     price and the remove button side by side. No sideways scrolling. */
+  .gap-table thead {
+    display: none;
+  }
+  .gap-table,
+  .gap-table tbody,
+  .gap-table tfoot {
+    display: block;
+  }
+  .gap-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .gap-table tr.gap-row.is-check {
+    background: var(--warn-bg);
+  }
+  .gap-table th,
+  .gap-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .gap-table tbody th,
+  .gap-group th {
+    grid-column: 1 / -1;
+  }
+  .gap-group {
+    background: var(--surface);
+  }
+  .gap-table .num-col {
+    width: auto;
+    text-align: left;
+  }
+  .gap-table tfoot tr {
+    border-top: 2px solid var(--text);
+    border-bottom: 0;
+  }
+  .gap-table tfoot th,
+  .gap-table tfoot td {
+    border: 0;
+  }
+  .gap-table tfoot td:last-child {
+    display: none;
+  }
+  .gap-table tfoot .num-col {
+    text-align: right;
+  }
+  .gap-price {
+    width: 7.5rem;
+  }
+  .gap-bar .actions {
+    width: 100%;
+  }
+  .gap-bar .actions button {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-progress-sweep {
+    animation: none;
+    display: none;
+  }
+  .scan-progress-fill {
+    transition: none;
+  }
+}

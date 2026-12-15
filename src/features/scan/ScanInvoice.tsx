@@ -11,7 +11,7 @@
  * somebody invented.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository, supplierRepository } from '../../data/repositories';
 import { commitScannedPrices, saveInOneTap, type OneTapResult } from '../../scan/commit';
@@ -45,7 +45,7 @@ import type {
   SupplierId,
 } from '../../engine/types';
 import { useKitchen } from '../../auth/kitchenState';
-import { ReadingNote } from '../../ui/ReadingNote';
+import { ScanProgress, type ReadProgress } from './ScanProgress';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -138,8 +138,15 @@ export function ScanInvoice(): ReactNode {
     },
   ];
 
-  /** Said while a reading that didn't add up is being read again. */
-  const [retrying, setRetrying] = useState<string | null>(null);
+  /** How far the current reading has got — null when nothing is being read. */
+  const [progress, setProgress] = useState<ReadProgress | null>(null);
+  /** The file being read, or last read: its name on screen, and Try again. */
+  const [lastFile, setLastFile] = useState<File | null>(null);
+  /**
+   * Which reading is current. Cancel and "Scan a different receipt" move it on,
+   * so an answer that lands for an abandoned reading is dropped, never shown.
+   */
+  const run = useRef(0);
   /** A reading that didn't add up, kept for him to fix against the receipt. */
   const [gapRead, setGapRead] = useState<InvoiceRead | null>(null);
 
@@ -152,6 +159,17 @@ export function ScanInvoice(): ReactNode {
   };
 
   const scan = async (file: File): Promise<void> => {
+    run.current += 1;
+    const mine = run.current;
+    const live = (): boolean => run.current === mine;
+    const step = (patch: Partial<ReadProgress>): void => {
+      if (live()) setProgress((p) => (p === null ? p : { ...p, ...patch }));
+    };
+    const pieceBack = (): void => {
+      if (live()) setProgress((p) => (p === null ? p : { ...p, done: p.done + 1 }));
+    };
+    setLastFile(file);
+    setProgress({ fileName: file.name, stage: 'preparing', done: 0, of: 0, attempt: null, startedAt: Date.now() });
     setBusy(true);
     setRefusal(null);
     setGapRead(null);
@@ -181,25 +199,30 @@ export function ScanInvoice(): ReactNode {
        */
       if (isPdf(file)) {
         const { images, pageCount } = await pdfToImages(file);
+        if (!live()) return;
         if (images.length === 0) {
           setRefusal('That PDF has no pages to read.');
           return;
         }
+        step({ stage: 'reading', of: images.length, done: 0 });
         const settled = await readUntilItAddsUp(
           async () => {
             const pages: InvoiceRead[] = [];
             for (const [n, image] of images.entries()) {
               const reply = await parseInvoice(image, options);
+              pieceBack();
               if (reply.kind === 'unresolved') {
                 return { kind: 'unresolved', reason: `Page ${n + 1} of the PDF could not be read: ${reply.reason}` };
               }
               pages.push(reply.read);
             }
+            step({ stage: 'checking' });
             return { kind: 'read', read: mergeInvoicePages(pages) };
           },
           READ_TRIES,
-          (next, of) => setRetrying(`The first reading didn’t add up to the receipt’s total — reading it again (${next} of ${of})…`),
+          (next, of) => step({ stage: 'reading', done: 0, attempt: { n: next, of } }),
         );
+        if (!live()) return;
         if (settled.kind === 'refused') {
           refuse(settled);
           return;
@@ -222,6 +245,8 @@ export function ScanInvoice(): ReactNode {
       // Cropped to the print and cut between lines when it is long — see
       // receiptImages.ts. A photo it cannot prepare is sent whole, as before.
       const pieces = await receiptImages(file).catch(async () => [await toScaledDataUrl(file)]);
+      if (!live()) return;
+      step({ stage: 'reading', of: pieces.length, done: 0 });
       const settled = await readUntilItAddsUp(
         /*
          * Each piece read ON ITS OWN, all at once, then put back together in
@@ -232,8 +257,14 @@ export function ScanInvoice(): ReactNode {
          */
         async () => {
           const replies = await Promise.all(pieces.map((piece, index) =>
-              parseInvoice(piece, options, pieces.length > 1 ? { index: index + 1, of: pieces.length } : undefined),
+              parseInvoice(piece, options, pieces.length > 1 ? { index: index + 1, of: pieces.length } : undefined).then(
+                (reply) => {
+                  pieceBack();
+                  return reply;
+                },
+              ),
             ));
+          step({ stage: 'checking' });
           const failed = replies.find((r) => r.kind === 'unresolved');
           if (failed !== undefined && failed.kind === 'unresolved') return failed;
           return {
@@ -242,9 +273,10 @@ export function ScanInvoice(): ReactNode {
           };
         },
         READ_TRIES,
-        (next, of) => setRetrying(`The first reading didn’t add up to the receipt’s total — reading it again (${next} of ${of})…`),
+        (next, of) => step({ stage: 'reading', done: 0, attempt: { n: next, of } }),
       );
 
+      if (!live()) return;
       if (settled.kind === 'refused') {
         refuse(settled);
         return;
@@ -254,12 +286,45 @@ export function ScanInvoice(): ReactNode {
       // and not by the model.
       setRead(settled.read);
     } catch (cause) {
-      setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
+      if (live()) setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
     } finally {
-      setBusy(false);
-      setRetrying(null);
+      if (live()) {
+        setBusy(false);
+        setProgress(null);
+      }
     }
   };
+
+  /** Stop waiting. Nothing was saved, so there is nothing to undo. */
+  const cancel = (): void => {
+    run.current += 1;
+    setBusy(false);
+    setProgress(null);
+  };
+
+  /** Back to choosing a file, with everything from this receipt cleared. */
+  const startOver = (): void => {
+    cancel();
+    setLastFile(null);
+    setRefusal(null);
+    setGapRead(null);
+    setRead(null);
+    setFlipped(new Set());
+    setShowLines(false);
+    setOneTapDone(null);
+    setSaved(null);
+    setAdding(null);
+    setAddedAs({});
+    setSupplierNote(null);
+    setOnePackEach(new Set());
+    setBulkOpen(false);
+    setBulkNote(null);
+  };
+
+  /** The reading failed: nothing on screen to work from, only a reason. */
+  const readFailed = refusal !== null && read === null && gapRead === null && lastFile !== null;
+  /** A receipt is on screen or being read, so the file picker steps aside. */
+  const pickerAway = progress !== null || read !== null || gapRead !== null || readFailed || oneTapDone !== null;
 
   /*
    * THE SIZE THE RECEIPT PRINTS — "RASPBERRIES 125G".
@@ -385,10 +450,34 @@ export function ScanInvoice(): ReactNode {
       description="Photograph the invoice, or choose the shop’s PDF receipt. Prices are worked out from the quantity and the line total — nothing is saved until you have checked them."
     >
 
-      <PhotoGate sources={sources} busy={busy} acceptPdf onFile={(file) => void scan(file)} />
+      {!pickerAway && <PhotoGate sources={sources} busy={busy} acceptPdf onFile={(file) => void scan(file)} />}
 
-      {busy && <ReadingNote />}
-      {busy && retrying !== null && <p className="muted" role="status">{retrying}</p>}
+      {progress !== null && <ScanProgress progress={progress} onCancel={cancel} />}
+
+      {lastFile !== null && progress === null && (read !== null || gapRead !== null) && (
+        <div className="scan-file">
+          <p className="scan-file-name">{lastFile.name}</p>
+          <button type="button" className="ghost" disabled={busy} onClick={startOver}>
+            Scan a different receipt
+          </button>
+        </div>
+      )}
+
+      {readFailed && (
+        <section className="scan-failed" role="alert">
+          <h2>The receipt couldn’t be read</h2>
+          <p>{refusal}</p>
+          <p className="muted">Nothing was saved.</p>
+          <div className="actions">
+            <button type="button" className="primary" onClick={() => lastFile !== null && void scan(lastFile)}>
+              Try again
+            </button>
+            <button type="button" onClick={startOver}>
+              Choose a different file
+            </button>
+          </div>
+        </section>
+      )}
 
       {gapRead !== null && (
         <CloseTheGap
@@ -397,11 +486,11 @@ export function ScanInvoice(): ReactNode {
             setGapRead(null);
             setRead(fixed);
           }}
-          onCancel={() => setGapRead(null)}
+          onCancel={startOver}
         />
       )}
 
-      {refusal !== null && (
+      {refusal !== null && !readFailed && (
         <p className="error" role="alert">
           {refusal}
         </p>
@@ -425,7 +514,7 @@ export function ScanInvoice(): ReactNode {
       )}
 
       {oneTapDone !== null && read === null && (
-        <InvoiceOneTapDone result={oneTapDone} onAnother={() => setOneTapDone(null)} />
+        <InvoiceOneTapDone result={oneTapDone} onAnother={startOver} />
       )}
 
       {review !== null && plan !== null && (

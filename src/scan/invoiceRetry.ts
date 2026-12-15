@@ -50,8 +50,7 @@ export async function readUntilItAddsUp(
   return {
     kind: 'refused',
     reason:
-      (tries > 1 ? `Read ${tries} times, and no reading added up. The last one: ${last}` : last) +
-      (closest?.readBy ? ` (Read by ${closest.readBy}.)` : ''),
+      tries > 1 ? `Read ${tries} times, and no reading added up. The last one: ${last}` : last,
     ...(closest === undefined ? {} : { closest }),
   };
 }

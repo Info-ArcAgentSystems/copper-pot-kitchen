@@ -2,13 +2,23 @@
  * A receipt reading that didn't add up, on screen for him to fix against the
  * paper. See `scan/invoiceGap.ts` for why, and for what never loosens: the
  * reading goes on only when its lines sum EXACTLY to a printed total.
+ *
+ * Laid out as one sum he can check at arm's length: what the lines add up to,
+ * the total as it was read (his to correct), and how far apart they are, in
+ * words — "€0.50 short". Below it every line, editable where it sits, with the
+ * likely misreads highlighted. The button that uses the reading is disabled
+ * until it adds up, and the status beside it always says why.
  */
 import { useState, type ReactNode } from 'react';
 import type { InvoiceRead } from '../../scan/invoice';
 import { gapOf, lookTwice, withLine, withLinePrice, withTotal, withoutLine } from '../../scan/invoiceGap';
-import { formatMoney, moneyValue, parseMoney } from '../../ui/form';
+import { formatMoney, parseMoney } from '../../ui/form';
 import type { Cents } from '../../engine/types';
 import { Field } from '../../ui/Field';
+
+/** A figure as he would type it: 136.39, never 136.4. */
+const typedCents = (c: number | null | undefined): string =>
+  c === null || c === undefined ? '' : (c / 100).toFixed(2);
 
 export function CloseTheGap({
   read,
@@ -20,22 +30,32 @@ export function CloseTheGap({
   onDone: (read: InvoiceRead) => void;
   onCancel: () => void;
 }): ReactNode {
+  const readTotals = [...new Set(gapOf(read).totalsCents)];
+
   const [draft, setDraft] = useState<InvoiceRead>(read);
   /** What he has typed per line, so a half-typed figure isn't lost on re-render. */
   const [typed, setTyped] = useState<ReadonlyMap<number, string>>(new Map());
   const [changed, setChanged] = useState<ReadonlySet<number>>(new Set());
   const [newName, setNewName] = useState('');
-  /** The total as he reads it off the paper; blank until he types. */
-  const [totalTyped, setTotalTyped] = useState('');
-  /** Every line, unfolded. Folded by default: the total first, then only suspects. */
-  const [allLines, setAllLines] = useState(false);
   const [newPrice, setNewPrice] = useState('');
+  /**
+   * The total, filled with what was read when ONE total was read, so the usual
+   * case is a glance at the paper, not typing. Two different totals read means
+   * the scanner wasn't sure, so it starts blank and he types the printed one.
+   */
+  const [totalTyped, setTotalTyped] = useState(readTotals.length === 1 ? typedCents(readTotals[0]) : '');
 
   const gap = gapOf(draft);
-  /** What the scanner read, before he typed anything: the label quotes this, never his own figure. */
-  const readTotals = [...new Set(gapOf(read).totalsCents)];
   const flagged = lookTwice(draft);
+  /** Line positions in the order shown: flagged lines first, each group in receipt order. */
+  const order = [
+    ...draft.lines.map((_, i) => i).filter((i) => flagged.has(i)),
+    ...draft.lines.map((_, i) => i).filter((i) => !flagged.has(i)),
+  ];
   const money = (c: number): string => formatMoney(c as Cents);
+  const totalParsed = parseMoney(totalTyped);
+  const totalOk = totalParsed.error === null && totalParsed.cents !== null;
+  const canUse = gap.addsUp && totalOk;
 
   const setPrice = (at: number, text: string): void => {
     setTyped((m) => new Map(m).set(at, text));
@@ -56,114 +76,179 @@ export function CloseTheGap({
 
   const added = parseMoney(newPrice);
 
+  /** One status, in words, always saying what stands between him and the button. */
+  const status: { readonly head: string; readonly why: string } = !totalOk
+    ? { head: 'Type the total', why: 'The big figure at the bottom of the receipt, as printed.' }
+    : gap.sumCents === null
+      ? {
+          head: `${gap.unpriced} line${gap.unpriced === 1 ? ' has' : 's have'} no price`,
+          why: 'Type the price printed beside it.',
+        }
+      : canUse
+        ? { head: 'Adds up', why: 'Every line matches the receipt’s total.' }
+        : gap.shortByCents !== null && gap.shortByCents !== 0
+          ? {
+              head: gap.shortByCents > 0 ? `${money(gap.shortByCents)} short` : `${money(-gap.shortByCents)} over`,
+              why:
+                flagged.size > 0
+                  ? 'Check the highlighted lines against the paper receipt.'
+                  : 'Check each line, or the total, against the paper receipt.',
+            }
+          : { head: 'Not matching yet', why: gap.reason ?? 'Check the lines against the paper receipt.' };
+
   return (
-    <section className="needs-fixing">
-      <h2>{gap.addsUp ? 'This reading adds up now' : 'This reading doesn’t add up yet'}</h2>
-      <p>
-        {gap.sumCents === null
-          ? `${gap.unpriced} line${gap.unpriced === 1 ? ' has' : 's have'} no price. `
-          : `The lines add up to ${money(gap.sumCents)}; the receipt says ${[...new Set(gap.totalsCents)]
-              .map(money)
-              .join(' / ')}. `}
-        {gap.shortByCents !== null && gap.shortByCents !== 0 && (
-          <strong>
-            {gap.shortByCents > 0
-              ? `${money(gap.shortByCents)} short.`
-              : `${money(-gap.shortByCents)} over.`}
-          </strong>
-        )}{' '}
-        {!gap.addsUp &&
-          'Check the lines against the receipt in your hand and fix the wrong one. Nothing is used until they add up exactly.'}
-      </p>
-      {/* The total first: one glance at the paper, before any line. */}
-      <div className="gap-add">
-        <Field
-          label={`The receipt’s total. It was read as ${readTotals.map(money).join(' / ')}. Is that what the receipt says?`}
-          required
-          autoComplete="off"
-          inputMode="decimal"
-          numeric
-          value={totalTyped}
-          onChange={(v) => {
-            setTotalTyped(v);
-            const { cents, error } = parseMoney(v);
-            if (error === null && cents !== null) setDraft((d) => withTotal(d, cents as number));
-          }}
-          hint="If the total was misread, type it as printed. The lines must then add up to it exactly."
-        />
+    <section className="gap" aria-labelledby="gap-title">
+      <h2 id="gap-title">{canUse ? 'This reading adds up now' : 'This reading doesn’t add up yet'}</h2>
+      <p className="muted">Nothing from this receipt is used until its lines add up to its total exactly.</p>
+
+      <div className="gap-tally">
+        <div className="gap-tally-cell">
+          <p className="gap-tally-label">Lines read</p>
+          <p className="gap-tally-figure num">{gap.sumCents === null ? 'Not known' : money(gap.sumCents)}</p>
+          <p className="muted num">
+            {draft.lines.length} line{draft.lines.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        <div className="gap-tally-cell">
+          <Field
+            label="Receipt total, as read"
+            required
+            autoComplete="off"
+            inputMode="decimal"
+            numeric
+            value={totalTyped}
+            onChange={(v) => {
+              setTotalTyped(v);
+              const { cents, error } = parseMoney(v);
+              if (error === null && cents !== null) setDraft((d) => withTotal(d, cents as number));
+            }}
+            hint={
+              readTotals.length > 1
+                ? `Read as ${readTotals.map(money).join(' and ')}. Type the one printed on the paper.`
+                : 'Change it if it doesn’t match the paper.'
+            }
+          />
+        </div>
+        <div className={canUse ? 'gap-status is-ok' : 'gap-status is-off'} role="status" aria-live="polite">
+          <p className="gap-status-head num">{status.head}</p>
+          <p>{status.why}</p>
+        </div>
       </div>
-      {!gap.addsUp && flagged.size > 0 && (
-        <p className="muted">
-          Marked “check”: the same item read at two different prices. One of them is often the
-          misread line.
-        </p>
-      )}
 
-      {!gap.addsUp && !allLines && flagged.size === 0 && (
-        <p className="muted">
-          No line stands out. If the total above is right, one line was misread. Check them against the
-          receipt.
-        </p>
-      )}
+      <div className="gap-table-wrap">
+        <table className="gap-table">
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col" className="num-col">
+                Line total
+              </th>
+              <th scope="col">
+                <span className="visually-hidden">Remove</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {/* The likely misreads first, so the first look at the paper is the useful one. */}
+            {order.map((at, n) => {
+              const line = draft.lines[at];
+              if (line === undefined) return null;
+              const heading =
+                flagged.size > 0 && n === 0
+                  ? 'Check these first'
+                  : flagged.size > 0 && n === flagged.size
+                    ? `The other ${draft.lines.length - flagged.size} lines`
+                    : null;
+              return [
+                heading !== null && (
+                  <tr key={`h-${heading}`} className="gap-group">
+                    <th scope="colgroup" colSpan={3}>
+                      {heading}
+                    </th>
+                  </tr>
+                ),
+              <tr key={`${at}-${line.description}`} className={flagged.has(at) ? 'gap-row is-check' : 'gap-row'}>
+                <th scope="row">
+                  <span className="gap-desc">{line.description}</span>
+                  {flagged.has(at) && <span className="gap-flag">Same item, different price</span>}
+                  {changed.has(at) && <span className="muted gap-note">Changed by you</span>}
+                </th>
+                <td className="num-col">
+                  <input
+                    className="gap-price num"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-label={`Line total for ${line.description}`}
+                    value={typed.get(at) ?? typedCents(line.lineTotalCents)}
+                    onChange={(e) => setPrice(at, e.target.value)}
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="ghost sm"
+                    onClick={() => remove(at)}
+                    aria-label={`Not on the receipt: ${line.description}`}
+                  >
+                    Not on receipt
+                  </button>
+                </td>
+              </tr>,
+              ];
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Lines read</th>
+              <td className="num-col num">{gap.sumCents === null ? 'Not known' : money(gap.sumCents)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
 
-      <ol className="gap-lines">
-        {draft.lines.map((line, at) => (allLines || flagged.has(at) || changed.has(at)) && (
-          <li key={`${at}-${line.description}`} className={flagged.has(at) ? 'gap-line gap-check' : 'gap-line'}>
-            <span className="gap-desc">
-              {line.description}
-              {flagged.has(at) && <strong className="gap-flag"> check</strong>}
-              {changed.has(at) && <span className="muted"> · changed by you</span>}
-            </span>
-            <input
-              className="gap-price"
+      {!canUse && (
+        <details className="gap-missed">
+          <summary>A line is on the receipt but missing here</summary>
+          <div className="gap-add">
+            <Field label="Item, as printed" autoComplete="off" value={newName} onChange={setNewName} required />
+            <Field
+              label="Its line total"
+              autoComplete="off"
               inputMode="decimal"
-              aria-label={`Price of ${line.description}`}
-              value={typed.get(at) ?? moneyValue(line.lineTotalCents as Cents | null)}
-              onChange={(e) => setPrice(at, e.target.value)}
+              numeric
+              value={newPrice}
+              onChange={setNewPrice}
+              required
             />
-            <button type="button" className="sm" onClick={() => remove(at)} aria-label={`Not on the receipt: ${line.description}`}>
-              Not on receipt
+            <button
+              type="button"
+              disabled={newName.trim() === '' || added.cents === null || added.error !== null}
+              onClick={() => {
+                if (added.cents === null) return;
+                setDraft((d) => withLine(d, newName, added.cents as number));
+                setNewName('');
+                setNewPrice('');
+              }}
+            >
+              Add line
             </button>
-          </li>
-        ))}
-      </ol>
-
-      <button type="button" className="sm" onClick={() => setAllLines((v) => !v)}>
-        {allLines ? 'Show only the lines to check' : `Show all ${draft.lines.length} lines`}
-      </button>
-
-      {!gap.addsUp && <details className="gap-add">
-        <summary>A line is on the receipt but missing here</summary>
-        <Field label="A line it missed" autoComplete="off" value={newName} onChange={setNewName} />
-        <Field label="Its price" autoComplete="off" value={newPrice} onChange={setNewPrice} />
-        <button
-          type="button"
-          className="sm"
-          disabled={newName.trim() === '' || added.cents === null || added.error !== null}
-          onClick={() => {
-            if (added.cents === null) return;
-            setDraft((d) => withLine(d, newName, added.cents as number));
-            setNewName('');
-            setNewPrice('');
-          }}
-        >
-          Add line
-        </button>
-      </details>}
-
-      {gap.addsUp ? (
-        <p className="gap-ok" role="status">It adds up to the receipt’s total now.</p>
-      ) : (
-        gap.reason !== null && gap.sumCents !== null && gap.shortByCents === 0 && <p className="error">{gap.reason}</p>
+          </div>
+        </details>
       )}
 
-      <div className="actions">
-        <button type="button" className="primary" disabled={!gap.addsUp} onClick={() => onDone(draft)}>
-          Use this reading
-        </button>
-        <button type="button" onClick={onCancel}>
-          Discard
-        </button>
+      <div className="gap-bar">
+        <p className={canUse ? 'gap-bar-status is-ok' : 'gap-bar-status'} aria-hidden="true">
+          {status.head}
+        </p>
+        <div className="actions">
+          <button type="button" className="ghost" onClick={onCancel}>
+            Discard
+          </button>
+          <button type="button" className="primary" disabled={!canUse} onClick={() => onDone(draft)}>
+            Use this reading
+          </button>
+        </div>
       </div>
     </section>
   );

@@ -32,6 +32,8 @@ export function CloseTheGap({
   const [newPrice, setNewPrice] = useState('');
 
   const gap = gapOf(draft);
+  /** What the scanner read, before he typed anything: the label quotes this, never his own figure. */
+  const readTotals = [...new Set(gapOf(read).totalsCents)];
   const flagged = lookTwice(draft);
   const money = (c: number): string => formatMoney(c as Cents);
 
@@ -70,14 +72,17 @@ export function CloseTheGap({
               : `${money(-gap.shortByCents)} over.`}
           </strong>
         )}{' '}
-        Check the lines against the receipt in your hand and fix the wrong one — nothing is used
-        until they add up exactly.
+        {!gap.addsUp &&
+          'Check the lines against the receipt in your hand and fix the wrong one. Nothing is used until they add up exactly.'}
       </p>
       {/* The total first: one glance at the paper, before any line. */}
       <div className="gap-add">
         <Field
-          label={`The receipt’s total — it was read as ${[...new Set(gap.totalsCents)].map(money).join(' / ')}. Is that what the receipt says?`}
+          label={`The receipt’s total. It was read as ${readTotals.map(money).join(' / ')}. Is that what the receipt says?`}
+          required
           autoComplete="off"
+          inputMode="decimal"
+          numeric
           value={totalTyped}
           onChange={(v) => {
             setTotalTyped(v);
@@ -87,15 +92,14 @@ export function CloseTheGap({
           hint="If the total was misread, type it as printed. The lines must then add up to it exactly."
         />
       </div>
-      {draft.readBy !== undefined && draft.readBy !== null && <p className="muted">Read by {draft.readBy}.</p>}
-      {flagged.size > 0 && (
+      {!gap.addsUp && flagged.size > 0 && (
         <p className="muted">
-          Marked “check” — the same item read at two different prices. One of them is often the
+          Marked “check”: the same item read at two different prices. One of them is often the
           misread line.
         </p>
       )}
 
-      {!allLines && flagged.size === 0 && (
+      {!gap.addsUp && !allLines && flagged.size === 0 && (
         <p className="muted">
           No line stands out. If the total above is right, one line was misread. Check them against the
           receipt.
@@ -128,7 +132,8 @@ export function CloseTheGap({
         {allLines ? 'Show only the lines to check' : `Show all ${draft.lines.length} lines`}
       </button>
 
-      <div className="gap-add">
+      {!gap.addsUp && <details className="gap-add">
+        <summary>A line is on the receipt but missing here</summary>
         <Field label="A line it missed" autoComplete="off" value={newName} onChange={setNewName} />
         <Field label="Its price" autoComplete="off" value={newPrice} onChange={setNewPrice} />
         <button
@@ -144,7 +149,7 @@ export function CloseTheGap({
         >
           Add line
         </button>
-      </div>
+      </details>}
 
       {gap.addsUp ? (
         <p className="gap-ok" role="status">It adds up to the receipt’s total now.</p>
@@ -154,7 +159,7 @@ export function CloseTheGap({
 
       <div className="actions">
         <button type="button" className="primary" disabled={!gap.addsUp} onClick={() => onDone(draft)}>
-          {gap.addsUp ? 'Use this reading' : 'Adds up before it can be used'}
+          Use this reading
         </button>
         <button type="button" onClick={onCancel}>
           Discard

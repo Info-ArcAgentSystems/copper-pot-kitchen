@@ -18,6 +18,8 @@ describe('packFromLine — one plain size, or nothing', () => {
     ['Cream 500 ml', 500, 'ml'],
     ['RED WINE 75CL', 75, 'cl'],
     ['BUTTER 250GR', 250, 'g'],
+    ['CURRYSAUCE TUB250G', 250, 'g'],
+    ['WATER BTL1L', 1, 'l'],
   ])('%s → %s %s', (line, size, unit) => {
     expect(packFromLine(line)).toMatchObject({ size, unit });
   });
@@ -33,6 +35,8 @@ describe('packFromLine — one plain size, or nothing', () => {
     ['EGGS 12', 'a count, not a size'],
     ['7UP REGULAR', 'a number inside a name'],
     ['VITAMIN B12', 'a number inside a word'],
+    ['CANDY250', 'no unit after the number'],
+    ['SUBTUB250G', 'a container word inside a longer word'],
     ['COKE 6X330ML', 'a multipack'],
     ['PEPSI 2 X 2L', 'a multipack, spaced'],
     ['WATER 6×500ML', 'a multipack, with ×'],

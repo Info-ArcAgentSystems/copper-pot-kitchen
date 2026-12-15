@@ -57,7 +57,14 @@ const MULTIPACK = /\d\s*[x×*]\s*\d/i;
 /** "4PK", "6 PACK", "12PCK" — a count written after the size. */
 const PACK_COUNT = /(?<![\p{L}\p{N}])\d+\s?(?:pk|pck|pack|packs)(?![\p{L}\p{N}])/iu;
 
-export function packFromLine(description: string): LinePack | null {
+/**
+ * A container word printed glued to its size — "TUB250G", "BTL1L". Only these
+ * words are unglued, so an ordinary word ending in a digit is still not a size.
+ */
+const GLUED = /(?<![\p{L}\p{N}])(tub|bag|btl|bottle|jar|pkt|box|can|tin|tray|pot|tube|ctn)(?=\d)/giu;
+
+export function packFromLine(printed: string): LinePack | null {
+  const description = printed.replace(GLUED, '$1 ');
   if (MULTIPACK.test(description) || PACK_COUNT.test(description)) return null;
 
   const found: LinePack[] = [];

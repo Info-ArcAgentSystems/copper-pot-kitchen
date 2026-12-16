@@ -27,6 +27,21 @@ export type Settled =
 
 export const READ_TRIES = 3;
 
+/**
+ * Every line with no price is one the scanner itself named as unreadable.
+ *
+ * FOUND IN TESTING (16 Dec): a price under a coffee stain came back blank —
+ * correctly, with "price obscured" against that line — and the receipt was then
+ * read twice more, about a minute, for a figure no reading can see. The gap
+ * screen asks him for it instead.
+ */
+export function hiddenOnThePage(read: InvoiceRead): boolean {
+  const blank = read.lines.filter((l) => l.lineTotalCents === null && (l.foreignCheckCents ?? null) === null);
+  if (blank.length === 0) return false;
+  const said = read.uncertain.map((u) => `${u.field} ${u.saw ?? ''}`.toLowerCase());
+  return blank.every((l) => said.some((s) => s.includes(l.description.toLowerCase())));
+}
+
 export async function readUntilItAddsUp(
   attempt: () => Promise<Reading>,
   tries: number = READ_TRIES,
@@ -46,11 +61,16 @@ export async function readUntilItAddsUp(
     if (off === null) return { kind: 'read', read: reply.read, tries: n };
     last = off;
     closest = reply.read;
+    // A price the scanner says it cannot see (under a stain, torn off) will not
+    // appear on a second reading of the same photo. Straight to him.
+    if (hiddenOnThePage(reply.read)) break;
   }
   return {
     kind: 'refused',
     reason:
-      tries > 1 ? `Read ${tries} times, and no reading added up. The last one: ${last}` : last,
+      tries > 1 && !(closest !== undefined && hiddenOnThePage(closest))
+        ? `Read ${tries} times, and no reading added up. The last one: ${last}`
+        : last,
     ...(closest === undefined ? {} : { closest }),
   };
 }

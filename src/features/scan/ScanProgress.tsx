@@ -23,7 +23,7 @@ export interface ReadProgress {
   readonly done: number;
   readonly of: number;
   /** Set when an earlier reading didn't add up and it is being read again. */
-  readonly attempt: { readonly n: number; readonly of: number } | null;
+  readonly attempt: { readonly n: number; readonly of: number; readonly because?: string } | null;
   readonly startedAt: number;
 }
 
@@ -91,8 +91,8 @@ export function ScanProgress({ progress, onCancel }: { progress: ReadProgress; o
 
       {progress.attempt !== null && (
         <p className="muted">
-          The first reading didn’t add up to the receipt’s total, so it is reading it again ({progress.attempt.n} of{' '}
-          {progress.attempt.of}).
+          {progress.attempt.because ?? 'The first reading didn’t add up to the receipt’s total'}, so it is reading it
+          again ({progress.attempt.n} of {progress.attempt.of}).
         </p>
       )}
 

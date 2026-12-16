@@ -62,6 +62,11 @@ export interface InvoiceRead {
    * what the lines are checked against. Empty when none was read.
    */
   readonly printedTotalsCents?: readonly number[];
+  /**
+   * The totals printed with a BEFORE-VAT label ("Goods total (ex VAT)", "Nett
+   * total", "Sub total"). See `beforeVatTotals` for why they are kept apart.
+   */
+  readonly beforeVatTotalsCents?: readonly number[];
   /** The item count the receipt prints ("69 Items"), when it prints one. */
   readonly printedItemCount?: number | null;
   readonly lines: readonly {
@@ -138,6 +143,7 @@ export function mergeInvoicePages(pages: readonly InvoiceRead[]): InvoiceRead {
       ? (pages[0]?.notAnInvoice ?? null)
       : null,
     printedTotalsCents: pages.flatMap((p) => p.printedTotalsCents ?? []),
+    beforeVatTotalsCents: pages.flatMap((p) => p.beforeVatTotalsCents ?? []),
     printedItemCount: pages.map((p) => p.printedItemCount ?? null).find((n) => n !== null) ?? null,
     lines: pages.flatMap((p) =>
       foreign === null && p.foreignCurrency !== null
@@ -218,7 +224,7 @@ export function reconcileReason(read: InvoiceRead): string | null {
     foreign ? (l.foreignCheckCents ?? null) : l.lineTotalCents;
   const money = (cents: number): string =>
     foreign ? `${read.foreignCurrency ?? ''}${(cents / 100).toFixed(2)}` : euro(cents);
-  const totals = trustedTotals(read.printedTotalsCents ?? []);
+  const totals = [...trustedTotals(read.printedTotalsCents ?? []), ...beforeVatTotals(read)];
   if (totals.length === 0) {
     return 'No total was read off this receipt, so its lines can’t be checked against it — and an unchecked reading can be wrong without looking wrong. Nothing from it is used. Photograph it again with the total in the picture.';
   }
@@ -242,6 +248,26 @@ export function reconcileReason(read: InvoiceRead): string | null {
  * figure read most often counts. A supplier invoice's net and gross totals are
  * printed once each — a tie — and both still count.
  */
+/**
+ * The before-VAT totals a reading may ALSO be checked against.
+ *
+ * FOUND IN TESTING (16 Dec): a wholesale invoice lists its lines before VAT,
+ * prints "Goods total (ex VAT) 263.67" once, then adds VAT and prints the
+ * result twice ("Invoice total 268.61", "Amount due 268.61"). The most-read
+ * total is the with-VAT one, the lines can never reach it, and a perfectly read
+ * invoice was refused every time.
+ *
+ * Only a total the PAGE labels as before VAT counts here, and only when it is
+ * smaller than every most-read total — a net figure is never above the gross.
+ * The 11 Dec protection is untouched: a misread grand total is still not
+ * trusted, because it carries no before-VAT label.
+ */
+export function beforeVatTotals(read: InvoiceRead): number[] {
+  const trusted = trustedTotals(read.printedTotalsCents ?? []);
+  const ceiling = trusted.length === 0 ? Infinity : Math.min(...trusted);
+  return [...new Set(read.beforeVatTotalsCents ?? [])].filter((t) => t < ceiling);
+}
+
 export function trustedTotals(totals: readonly number[]): number[] {
   const counts = new Map<number, number>();
   for (const t of totals) counts.set(t, (counts.get(t) ?? 0) + 1);

@@ -70,6 +70,8 @@ import {
   applyMonth,
   monthQuestion,
   needsDateConfirm,
+  betterPage,
+  headingsWithoutJobs,
   phoneAction,
   saveable,
   setHeading,
@@ -316,12 +318,24 @@ export function ScanJobSheet(): ReactNode {
       const image = await toScaledDataUrl(file);
       if (!r.live()) return;
       r.step({ stage: 'reading', of: 1, done: 0 });
-      const reply = await parseJobSheet(image, {
-        url: `${base}/functions/v1/parse-image`,
-        token,
-      });
+      const options = { url: `${base}/functions/v1/parse-image`, token };
+      let reply = await parseJobSheet(image, options);
       if (!r.live()) return;
       r.step({ stage: 'checking', done: 1 });
+
+      // A heading came back with no booking under it: read the page once more
+      // and keep the fuller reading (see `betterPage`).
+      if (reply.kind === 'read' && headingsWithoutJobs(reply.page).length > 0) {
+        r.step({
+          stage: 'reading',
+          done: 0,
+          attempt: { n: 2, of: 2, because: 'A heading came back with no booking under it' },
+        });
+        const again = await parseJobSheet(image, options);
+        if (!r.live()) return;
+        if (again.kind === 'read') reply = { kind: 'read', page: betterPage(reply.page, again.page) };
+        r.step({ stage: 'checking', done: 1 });
+      }
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);

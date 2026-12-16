@@ -160,8 +160,10 @@ export function monthYearFromHeader(
     .map((m) => Number(m[1]))
     .filter((d) => d >= 1 && d <= 31);
 
-  const four = /^\s*['’]?\s*(\d{4})\b/.exec(after);
-  const two = /^\s*['’]\s*(\d{2})\b/.exec(after);
+  // The apostrophe as the scanner may hand it back: FOUND IN TESTING (16 Dec),
+  // a handwritten "DEC'26" came back as DEC"26 — a double quote.
+  const four = /^\s*['’"”″′`´]?\s*(\d{4})\b/.exec(after);
+  const two = /^\s*['’"”″′`´]\s*(\d{2})\b/.exec(after);
   // Only after days the title has already named, and never "26th".
   const bare = listed.length > 0 ? /^\s*(\d{2})\b(?!\s*(?:st|nd|rd|th))/.exec(after) : null;
   const short = two ?? bare;
@@ -352,6 +354,22 @@ export interface PageDraft {
    * job, so this is said loudly rather than in a grey line.
    */
   readonly headingsWithoutJobs?: readonly string[];
+}
+
+/**
+ * Of two readings of the same page, the one to show: fewer headings left
+ * without a booking, then more bookings. A tie keeps the first.
+ *
+ * FOUND IN TESTING (16 Dec): the same photo, read twice, dropped a whole
+ * booking on one run and read all three on the other. So a page that comes back
+ * with a heading and no booking is read once more, and the fuller reading kept.
+ * Nothing is combined from the two: one reading or the other, whole.
+ */
+export function betterPage(first: PageRead, second: PageRead): PageRead {
+  const sittings = (p: PageRead): number => p.blocks.reduce((a, b) => a + b.sittings.length, 0);
+  const missing = (p: PageRead): number => headingsWithoutJobs(p).length;
+  if (missing(second) !== missing(first)) return missing(second) < missing(first) ? second : first;
+  return sittings(second) > sittings(first) ? second : first;
 }
 
 /** Headings the read saw but put no booking under. See `PageDraft`. */

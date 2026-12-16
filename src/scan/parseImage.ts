@@ -478,6 +478,12 @@ export async function parseRecipeCard(
  * A pound or dollar sign is allowed here (it is stripped), because a sterling
  * receipt must still add up before its items are offered as ingredients.
  */
+/**
+ * A total labelled as before VAT: "ex VAT", "excl. VAT", "net", "nett",
+ * "sub total", "before VAT". See `beforeVatTotals` in invoice.ts.
+ */
+const BEFORE_VAT = /\b(ex\.?\s*vat|excl(\.|uding|usive)?\b|nett?\b|sub\s*-?\s*total|before\s+vat|goods\s+total\s*\(?\s*ex)/i;
+
 function checkFigure(value: unknown): number | null {
   if (typeof value === 'string') return numeric(value.replace(/[£$]/gu, ''));
   return numeric(value);
@@ -565,6 +571,15 @@ export function validateInvoice(raw: unknown): InvoiceReply {
         ? (r['totalsPrinted'] as unknown[]).flatMap((t) => {
             const amount =
               t !== null && typeof t === 'object' ? checkFigure((t as Record<string, unknown>)['amount']) : null;
+            return amount === null ? [] : [toCents(amount) as number];
+          })
+        : [],
+      beforeVatTotalsCents: Array.isArray(r['totalsPrinted'])
+        ? (r['totalsPrinted'] as unknown[]).flatMap((t) => {
+            if (t === null || typeof t !== 'object') return [];
+            const label = text((t as Record<string, unknown>)['label']) ?? '';
+            if (!BEFORE_VAT.test(label)) return [];
+            const amount = checkFigure((t as Record<string, unknown>)['amount']);
             return amount === null ? [] : [toCents(amount) as number];
           })
         : [],

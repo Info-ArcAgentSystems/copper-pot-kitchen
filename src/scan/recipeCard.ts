@@ -152,10 +152,19 @@ export function reviewRecipeCard(
 
   // A batch recipe with no portions per batch cannot be scaled at all —
   // `portionsToUnits` has nothing to divide by.
-  if (read.yieldType === 'batch' && read.portionsPerBatch === null) {
+  //
+  // ONE PORTION PER BATCH IS THE BATCH COUNT, NOT A PORTION COUNT. FOUND IN
+  // TESTING (16 Dec): "Makes 1 loaf" came back as 1 portion per batch on two
+  // runs of four, and nothing questioned it — a job for 14 guests would have
+  // planned 14 loaves. A batch that feeds exactly one person is a per-person
+  // recipe, so 1 here is never taken: it is asked for, like a blank.
+  const portionsPerBatch =
+    read.yieldType === 'batch' && read.portionsPerBatch === 1 ? null : read.portionsPerBatch;
+  if (read.yieldType === 'batch' && portionsPerBatch === null) {
+    const unit = read.batchUnit?.trim() ?? '';
     gaps.push({
       field: 'portionsPerBatch',
-      label: 'How many portions does one batch make?',
+      label: unit === '' ? 'How many portions does one batch make?' : `How many portions does one ${unit} make?`,
       saw: sawFor('portionsPerBatch'),
     });
   }
@@ -210,7 +219,7 @@ export function reviewRecipeCard(
     name: read.name,
     course: read.course,
     yieldType: read.yieldType,
-    portionsPerBatch: read.portionsPerBatch,
+    portionsPerBatch,
     batchUnit: read.batchUnit,
     components,
     unquantified,

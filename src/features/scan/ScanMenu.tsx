@@ -30,7 +30,7 @@ import { Screen } from '../../ui/Screen';
 import { useAsync } from '../../ui/useAsync';
 import type { DataSource } from '../../ui/sourceState';
 import type { Ingredient } from '../../engine/types';
-import { ReadingNote } from '../../ui/ReadingNote';
+import { ReadFailed, ScanFile, ScanProgress, useReading } from './ScanProgress';
 
 interface DishState {
   readonly candidates: readonly WebRecipeReview[];
@@ -57,6 +57,7 @@ export function ScanMenu(): ReactNode {
 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const reading = useReading();
   const [dishes, setDishes] = useState<readonly string[]>([]);
   const [byDish, setByDish] = useState<Readonly<Record<string, DishState>>>({});
 
@@ -79,16 +80,22 @@ export function ScanMenu(): ReactNode {
     (await supabaseClient().auth.getSession()).data.session?.access_token ?? '';
 
   const scan = async (file: File): Promise<void> => {
+    const r = reading.begin(file);
     setBusy(true);
     setRefusal(null);
     setDishes([]);
     setByDish({});
 
     try {
-      const reply = await parseMenu(await toScaledDataUrl(file), {
+      const image = await toScaledDataUrl(file);
+      if (!r.live()) return;
+      r.step({ stage: 'reading', of: 1, done: 0 });
+      const reply = await parseMenu(image, {
         url: endpoint('parse-image'),
         token: await token(),
       });
+      if (!r.live()) return;
+      r.step({ stage: 'checking', done: 1 });
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);
@@ -98,11 +105,24 @@ export function ScanMenu(): ReactNode {
       setDishes(reply.dishes);
       setByDish(Object.fromEntries(reply.dishes.map((d) => [d, emptyDish()])));
     } catch (cause) {
-      setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
+      if (r.live()) setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
     } finally {
-      setBusy(false);
+      if (r.live()) {
+        setBusy(false);
+        r.end();
+      }
     }
   };
+
+  const startOver = (): void => {
+    reading.forget();
+    setBusy(false);
+    setRefusal(null);
+    setDishes([]);
+    setByDish({});
+  };
+
+  const readFailed = refusal !== null && dishes.length === 0 && reading.lastFile !== null && reading.progress === null;
 
   /** Three more, excluding everything already shown for this dish. */
   const search = async (dish: string): Promise<void> => {
@@ -152,11 +172,31 @@ export function ScanMenu(): ReactNode {
       description="Photograph a menu and Sous will look for recipes for each dish. Nothing is saved — each one opens in the recipe editor for you to check and adjust to your own portions first."
     >
 
-      <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      {reading.progress === null && dishes.length === 0 && !readFailed && (
+        <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      )}
+      {reading.progress !== null && (
+        <ScanProgress
+          progress={reading.progress}
+          onCancel={() => {
+            reading.cancel();
+            setBusy(false);
+          }}
+        />
+      )}
+      {readFailed && (
+        <ReadFailed
+          what="menu"
+          reason={refusal ?? ''}
+          onRetry={() => reading.lastFile !== null && void scan(reading.lastFile)}
+          onOther={startOver}
+        />
+      )}
+      {dishes.length > 0 && reading.lastFile !== null && (
+        <ScanFile name={reading.lastFile.name} what="menu" busy={busy} onOther={startOver} />
+      )}
 
-      {busy && <ReadingNote />}
-
-      {refusal !== null && (
+      {refusal !== null && !readFailed && (
         <p className="error" role="alert">
           {refusal}
         </p>

@@ -106,7 +106,7 @@ import type {
   Recipe,
   RecipeId,
 } from '../../engine/types';
-import { ReadingNote } from '../../ui/ReadingNote';
+import { ReadFailed, ScanFile, ScanProgress, useReading } from './ScanProgress';
 
 /** The chip beside a box: where this value came from, in his words. */
 const CHIP: Record<ReturnType<typeof originOf>, string> = {
@@ -226,6 +226,7 @@ export function ScanJobSheet(): ReactNode {
 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const reading = useReading();
   /*
    * Which job's save failed, and why — shown ON that job. The page-level message
    * sits under the photo box, out of sight when he is scrolled down at the job
@@ -300,6 +301,7 @@ export function ScanJobSheet(): ReactNode {
     kitchen.status === 'ready' ? (kitchen.membership.kitchenId as KitchenId) : ('' as KitchenId);
 
   const scan = async (file: File): Promise<void> => {
+    const r = reading.begin(file);
     setBusy(true);
     setRefusal(null);
     setPage(null);
@@ -312,10 +314,14 @@ export function ScanJobSheet(): ReactNode {
       const token = session.data.session?.access_token ?? '';
 
       const image = await toScaledDataUrl(file);
+      if (!r.live()) return;
+      r.step({ stage: 'reading', of: 1, done: 0 });
       const reply = await parseJobSheet(image, {
         url: `${base}/functions/v1/parse-image`,
         token,
       });
+      if (!r.live()) return;
+      r.step({ stage: 'checking', done: 1 });
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);
@@ -332,11 +338,26 @@ export function ScanJobSheet(): ReactNode {
         ),
       );
     } catch (cause) {
-      setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
+      if (r.live()) setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
     } finally {
-      setBusy(false);
+      if (r.live()) {
+        setBusy(false);
+        r.end();
+      }
     }
   };
+
+  /** Back to choosing a sheet, with this one cleared. */
+  const startOver = (): void => {
+    reading.forget();
+    setBusy(false);
+    setRefusal(null);
+    setPage(null);
+    setOpen(new Set());
+    setPartial([]);
+  };
+
+  const readFailed = refusal !== null && page === null && reading.lastFile !== null && reading.progress === null;
 
   const patchJob = (at: number, change: Partial<JobSheetDraft>): void =>
     setPage((p) => (p === null ? null : withJob(p, at, (d) => ({ ...d, ...change }))));
@@ -1316,11 +1337,33 @@ export function ScanJobSheet(): ReactNode {
       description="Photograph the sheet, fix anything wrong here, then save. Nothing is written until you tap save."
     >
 
-      <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      {reading.progress === null && page === null && !readFailed && (
+        <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      )}
+      {reading.progress !== null && (
+        <ScanProgress
+          progress={reading.progress}
+          onCancel={() => {
+            reading.cancel();
+            setBusy(false);
+          }}
+        />
+      )}
+      {readFailed && (
+        <ReadFailed
+          what="job sheet"
+          reason={refusal ?? ''}
+          onRetry={() => reading.lastFile !== null && void scan(reading.lastFile)}
+          onOther={startOver}
+        />
+      )}
+      {page !== null && reading.lastFile !== null && (
+        <ScanFile name={reading.lastFile.name} what="sheet" busy={busy} onOther={startOver} />
+      )}
 
-      {busy && page === null && <ReadingNote />}
 
-      {refusal !== null && (
+
+      {refusal !== null && !readFailed && (
         <p className="error" role="alert">
           {refusal}
         </p>

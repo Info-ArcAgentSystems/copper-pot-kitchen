@@ -12,7 +12,7 @@
  * to undo.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type ReadStage = 'preparing' | 'reading' | 'checking';
 
@@ -109,5 +109,114 @@ export function ScanProgress({ progress, onCancel }: { progress: ReadProgress; o
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * One reading at a time, for every scanner. `begin` hands back what that
+ * reading may do — move its own progress, and ask whether it is still the
+ * current one — so an answer that lands after Cancel, or after a new file was
+ * chosen, is dropped instead of shown.
+ */
+export interface Reading {
+  readonly live: () => boolean;
+  readonly step: (patch: Partial<ReadProgress>) => void;
+  readonly pieceBack: () => void;
+  readonly end: () => void;
+}
+
+export function useReading(): {
+  progress: ReadProgress | null;
+  lastFile: File | null;
+  begin: (file: File) => Reading;
+  cancel: () => void;
+  forget: () => void;
+} {
+  const run = useRef(0);
+  const [progress, setProgress] = useState<ReadProgress | null>(null);
+  const [lastFile, setLastFile] = useState<File | null>(null);
+
+  const begin = (file: File): Reading => {
+    run.current += 1;
+    const mine = run.current;
+    const live = (): boolean => run.current === mine;
+    setLastFile(file);
+    setProgress({ fileName: file.name, stage: 'preparing', done: 0, of: 0, attempt: null, startedAt: Date.now() });
+    return {
+      live,
+      step: (patch) => {
+        if (live()) setProgress((p) => (p === null ? p : { ...p, ...patch }));
+      },
+      pieceBack: () => {
+        if (live()) setProgress((p) => (p === null ? p : { ...p, done: p.done + 1 }));
+      },
+      end: () => {
+        if (live()) setProgress(null);
+      },
+    };
+  };
+
+  const cancel = (): void => {
+    run.current += 1;
+    setProgress(null);
+  };
+
+  const forget = (): void => {
+    cancel();
+    setLastFile(null);
+  };
+
+  return { progress, lastFile, begin, cancel, forget };
+}
+
+/** A reading that came back with nothing to work from: the reason, and two ways on. */
+export function ReadFailed({
+  what,
+  reason,
+  onRetry,
+  onOther,
+}: {
+  /** "receipt", "job sheet", "recipe card", "menu". */
+  what: string;
+  reason: string;
+  onRetry: () => void;
+  onOther: () => void;
+}): ReactNode {
+  return (
+    <section className="scan-failed" role="alert">
+      <h2>The {what} couldn’t be read</h2>
+      <p>{reason}</p>
+      <p className="muted">Nothing was saved.</p>
+      <div className="actions">
+        <button type="button" className="primary" onClick={onRetry}>
+          Try again
+        </button>
+        <button type="button" onClick={onOther}>
+          Choose a different file
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** The file on screen, once read, and the way back to choosing another. */
+export function ScanFile({
+  name,
+  what,
+  busy,
+  onOther,
+}: {
+  name: string;
+  what: string;
+  busy: boolean;
+  onOther: () => void;
+}): ReactNode {
+  return (
+    <div className="scan-file">
+      <p className="scan-file-name">{name}</p>
+      <button type="button" className="ghost" disabled={busy} onClick={onOther}>
+        Scan a different {what}
+      </button>
+    </div>
   );
 }

@@ -23,7 +23,7 @@ import { PhotoGate } from './PhotoGate';
 import { Screen } from '../../ui/Screen';
 import { useAsync } from '../../ui/useAsync';
 import type { DataSource } from '../../ui/sourceState';
-import { ReadingNote } from '../../ui/ReadingNote';
+import { ReadFailed, ScanFile, ScanProgress, useReading } from './ScanProgress';
 
 export function ScanRecipeCard(): ReactNode {
   const db = supabaseDb();
@@ -31,6 +31,7 @@ export function ScanRecipeCard(): ReactNode {
 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const reading = useReading();
   const [review, setReview] = useState<RecipeCardReview | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -44,6 +45,7 @@ export function ScanRecipeCard(): ReactNode {
   ];
 
   const scan = async (file: File): Promise<void> => {
+    const r = reading.begin(file);
     setBusy(true);
     setRefusal(null);
     setReview(null);
@@ -55,10 +57,14 @@ export function ScanRecipeCard(): ReactNode {
       const token = session.data.session?.access_token ?? '';
 
       const image = await toScaledDataUrl(file);
+      if (!r.live()) return;
+      r.step({ stage: 'reading', of: 1, done: 0 });
       const reply = await parseRecipeCard(image, {
         url: `${base}/functions/v1/parse-image`,
         token,
       });
+      if (!r.live()) return;
+      r.step({ stage: 'checking', done: 1 });
 
       if (reply.kind === 'unresolved') {
         setRefusal(reply.reason);
@@ -73,11 +79,24 @@ export function ScanRecipeCard(): ReactNode {
         }),
       );
     } catch (cause) {
-      setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
+      if (r.live()) setRefusal(cause instanceof Error ? cause.message : 'Could not read that photo.');
     } finally {
-      setBusy(false);
+      if (r.live()) {
+        setBusy(false);
+        r.end();
+      }
     }
   };
+
+  const startOver = (): void => {
+    reading.forget();
+    setBusy(false);
+    setRefusal(null);
+    setReview(null);
+    setSaved(null);
+  };
+
+  const readFailed = refusal !== null && review === null && reading.lastFile !== null && reading.progress === null;
 
   /** The ONLY thing on this screen that writes. Rule 7's separate call. */
   const confirm = async (): Promise<void> => {
@@ -101,11 +120,31 @@ export function ScanRecipeCard(): ReactNode {
       description="Photograph the card. Nothing is saved until you have read it back and confirmed it."
     >
 
-      <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      {reading.progress === null && review === null && !readFailed && (
+        <PhotoGate sources={sources} busy={busy} onFile={(file) => void scan(file)} />
+      )}
+      {reading.progress !== null && (
+        <ScanProgress
+          progress={reading.progress}
+          onCancel={() => {
+            reading.cancel();
+            setBusy(false);
+          }}
+        />
+      )}
+      {readFailed && (
+        <ReadFailed
+          what="recipe card"
+          reason={refusal ?? ''}
+          onRetry={() => reading.lastFile !== null && void scan(reading.lastFile)}
+          onOther={startOver}
+        />
+      )}
+      {review !== null && reading.lastFile !== null && (
+        <ScanFile name={reading.lastFile.name} what="card" busy={busy} onOther={startOver} />
+      )}
 
-      {busy && <ReadingNote />}
-
-      {refusal !== null && (
+      {refusal !== null && !readFailed && (
         <p className="error" role="alert">
           {refusal}
         </p>
@@ -117,7 +156,7 @@ export function ScanRecipeCard(): ReactNode {
         <RecipeDraft
           review={review}
           busy={busy}
-          onDiscard={() => setReview(null)}
+          onDiscard={startOver}
           onConfirm={() => void confirm()}
         />
       )}

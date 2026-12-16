@@ -45,7 +45,7 @@ import type {
   SupplierId,
 } from '../../engine/types';
 import { useKitchen } from '../../auth/kitchenState';
-import { ScanProgress, type ReadProgress } from './ScanProgress';
+import { ReadFailed, ScanFile, ScanProgress, type ReadProgress } from './ScanProgress';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -455,28 +455,16 @@ export function ScanInvoice(): ReactNode {
       {progress !== null && <ScanProgress progress={progress} onCancel={cancel} />}
 
       {lastFile !== null && progress === null && (read !== null || gapRead !== null) && (
-        <div className="scan-file">
-          <p className="scan-file-name">{lastFile.name}</p>
-          <button type="button" className="ghost" disabled={busy} onClick={startOver}>
-            Scan a different receipt
-          </button>
-        </div>
+        <ScanFile name={lastFile.name} what="receipt" busy={busy} onOther={startOver} />
       )}
 
       {readFailed && (
-        <section className="scan-failed" role="alert">
-          <h2>The receipt couldn’t be read</h2>
-          <p>{refusal}</p>
-          <p className="muted">Nothing was saved.</p>
-          <div className="actions">
-            <button type="button" className="primary" onClick={() => lastFile !== null && void scan(lastFile)}>
-              Try again
-            </button>
-            <button type="button" onClick={startOver}>
-              Choose a different file
-            </button>
-          </div>
-        </section>
+        <ReadFailed
+          what="receipt"
+          reason={refusal ?? ''}
+          onRetry={() => lastFile !== null && void scan(lastFile)}
+          onOther={startOver}
+        />
       )}
 
       {gapRead !== null && (

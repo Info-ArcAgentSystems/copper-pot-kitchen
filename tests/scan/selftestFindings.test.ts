@@ -173,3 +173,25 @@ describe('"Makes 1 loaf" is one batch, not one portion', () => {
     expect(rev.gaps.some((g) => g.field === 'portionsPerBatch')).toBe(false);
   });
 });
+
+describe('a line that prints its size is never told it has no unit', () => {
+  it('names the size it prints, and the ingredient it was matched to', async () => {
+    const { unitlessLineNote } = await import('../../src/scan/invoice');
+    expect(unitlessLineNote('GARLIC PEELED 1KG', 'Garlic', 'each')).toBe(
+      '"GARLIC PEELED 1KG" comes in 1KG on the receipt, but your Garlic is counted each. Change how it is counted in Ingredients, or enter this price by hand.',
+    );
+    expect(unitlessLineNote('GARLIC', 'Garlic', 'kg')).toMatch(/has no unit on the receipt/);
+  });
+});
+
+describe('a serious allergy on a sheet is said loudly', () => {
+  it('picks out the wording that sounds serious', async () => {
+    const { soundsSerious } = await import('../../src/scan/jobDraft');
+    expect(soundsSerious('1 x severe nut allergy – EpiPen!')).toBe(true);
+    expect(soundsSerious('anaphylactic to shellfish')).toBe(true);
+    expect(soundsSerious('one coeliac')).toBe(true);
+    expect(soundsSerious("a couple who don't eat pork")).toBe(false);
+    expect(soundsSerious('2 vegetarians')).toBe(false);
+    expect(soundsSerious(null)).toBe(false);
+  });
+});

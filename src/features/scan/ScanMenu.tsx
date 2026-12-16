@@ -19,7 +19,8 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabaseClient, supabaseDb } from '../../data/client';
-import { ingredientRepository } from '../../data/repositories';
+import { ingredientRepository, recipeRepository } from '../../data/repositories';
+import { matchByName } from '../../engine/nameMatch';
 import { parseMenu } from '../../scan/parseImage';
 import { findRecipes } from '../../scan/findRecipes';
 import { draftFromWebReview, reviewWebRecipe, type WebRecipeReview } from '../../scan/webRecipe';
@@ -54,6 +55,13 @@ export function ScanMenu(): ReactNode {
   const db = supabaseDb();
   const navigate = useNavigate();
   const ingredients = useAsync(() => ingredientRepository(db).list(), []);
+  /**
+   * His recipes, only to say "you already have this one" beside a dish — so he
+   * doesn't search the web for a recipe he already keeps. Not a gate: the menu
+   * reads without it, and a dish he has can still be searched for.
+   */
+  const recipes = useAsync(() => recipeRepository(db).list(), []);
+  const recipeList = recipes.state.status === 'ready' ? recipes.state.data : [];
 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -67,6 +75,12 @@ export function ScanMenu(): ReactNode {
       why: 'a recipe found on the web is matched against them before you see it',
       state: ingredients.state,
       reload: ingredients.reload,
+    },
+    {
+      what: 'your recipes',
+      why: 'so a dish you already have is marked, and not searched for again',
+      state: recipes.state,
+      reload: recipes.reload,
     },
   ];
 
@@ -207,10 +221,17 @@ export function ScanMenu(): ReactNode {
           <h2>What it read</h2>
           {dishes.map((dish) => {
             const state = byDish[dish] ?? emptyDish();
+            const have = matchByName(recipeList, dish);
 
             return (
               <section key={dish} className="pack-job">
                 <h2>{dish}</h2>
+                {have.length === 1 && (
+                  <p className="scan-placed">✓ Already in your recipes as “{have[0]?.name}”</p>
+                )}
+                {have.length > 1 && (
+                  <p className="muted">Close to {have.length} of your recipes: {have.map((r) => `“${r.name}”`).join(', ')}</p>
+                )}
 
                 {state.error !== null && <p className="error">{state.error}</p>}
 
@@ -233,7 +254,9 @@ export function ScanMenu(): ReactNode {
                   {state.busy
                     ? 'Searching…'
                     : state.candidates.length === 0
-                      ? 'Find recipes'
+                      ? have.length === 1
+                        ? 'Find others online'
+                        : 'Find recipes'
                       : 'Search again'}
                 </button>
               </section>

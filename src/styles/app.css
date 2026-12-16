@@ -5058,3 +5058,16 @@ button.ghost {
     transition: none;
   }
 }
+
+/* A possible serious allergy on a scanned sheet: first in "Needs you", and loud.
+   It decides nothing — he still names it and sets how serious it is (Rule 9). */
+.scan-need.is-serious {
+  border: 2px solid var(--danger-border);
+  background: var(--danger-subtle);
+}
+
+.scan-need-alarm {
+  margin: 0 0 var(--space-1);
+  color: var(--danger);
+  font-weight: var(--weight-bold, 700);
+}

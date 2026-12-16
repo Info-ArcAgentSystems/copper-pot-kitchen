@@ -55,6 +55,7 @@ import {
 import { commitScannedDraft } from '../../scan/commit';
 import {
   createdName,
+  soundsSerious,
   creationsFromDraft,
   originOf,
   type DietaryDraft,
@@ -788,12 +789,15 @@ export function ScanJobSheet(): ReactNode {
           continue;
         }
 
-        items.push(
-          <li key={`${at}-${gap.field}`} className="scan-need">
+        const serious = gap.field.startsWith('dietary:') && soundsSerious(gap.saw);
+        // A possible serious allergy goes to the TOP of "Needs you", and says so.
+        items[serious ? 'unshift' : 'push'](
+          <li key={`${at}-${gap.field}`} className={serious ? 'scan-need is-serious' : 'scan-need'}>
             <p className="scan-need-who">{who}</p>
+            {serious && <p className="scan-need-alarm">Possible serious allergy</p>}
             <p className="scan-need-what">
               {gap.label}
-              {gap.saw !== null && <span className="muted"> — saw “{gap.saw}”</span>}
+              {gap.saw !== null && <span className={serious ? undefined : 'muted'}> — saw “{gap.saw}”</span>}
             </p>
             <div className="scan-need-actions">
               <button type="button" onClick={() => openJob(at)}>

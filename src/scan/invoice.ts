@@ -268,6 +268,20 @@ export function beforeVatTotals(read: InvoiceRead): number[] {
   return [...new Set(read.beforeVatTotalsCents ?? [])].filter((t) => t < ceiling);
 }
 
+/**
+ * The note for a line priced in no unit against a pack that is not "each".
+ *
+ * FOUND IN TESTING (16 Dec): "GARLIC PEELED 1KG" was told it "has no unit on
+ * the receipt" — with 1KG printed in its own name. When the line prints a size,
+ * say what it prints, so he can see why it and his ingredient don't meet.
+ */
+export function unitlessLineNote(description: string, ingredientName: string | null, packUnit: string): string {
+  const printed = packFromLine(description);
+  return printed !== null
+    ? `"${description}" comes in ${printed.said} on the receipt, but your ${ingredientName ?? 'ingredient'} is counted ${packUnit}. Change how it is counted in Ingredients, or enter this price by hand.`
+    : `"${description}" has no unit on the receipt, and your pack is ${packUnit}. If each one is one of your packs, say so on its line; otherwise enter its price by hand.`;
+}
+
 export function trustedTotals(totals: readonly number[]): number[] {
   const counts = new Map<number, number>();
   for (const t of totals) counts.set(t, (counts.get(t) ?? 0) + 1);
@@ -498,7 +512,7 @@ export function reviewInvoice(
       // knowing what did not reconcile.
       needsManualHandling.push(
         price.invoiceUnit === ''
-          ? `"${line.description}" has no unit on the receipt, and your pack is ${price.packUnit}. If each one is one of your packs, say so on its line; otherwise enter its price by hand.`
+          ? unitlessLineNote(line.description, ingredient.kind === 'matched' ? ingredient.record.name : null, price.packUnit)
           : `"${line.description}" is invoiced in ${price.invoiceUnit} but stocked in ${price.packUnit} packs. Enter its price by hand.`,
       );
     }

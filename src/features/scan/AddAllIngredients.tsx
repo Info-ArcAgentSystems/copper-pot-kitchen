@@ -41,15 +41,21 @@ export function AddAllIngredients({
   supplierId,
   onDone,
   onCancel,
+  start,
+  from = 'receipt',
 }: {
   readonly descriptions: readonly string[];
+  /** Rows already built (a recipe card's lines); otherwise built from `descriptions`. */
+  readonly start?: readonly BulkRow[];
+  /** Where the lines came from, for the wording. */
+  readonly from?: 'receipt' | 'card';
   readonly existing: readonly Ingredient[];
   readonly kitchenId: KitchenId;
   readonly supplierId: SupplierId | null;
   readonly onDone: (result: BulkResult) => void;
   readonly onCancel: () => void;
 }): ReactNode {
-  const [rows, setRows] = useState<BulkRow[]>(() => startRows(descriptions));
+  const [rows, setRows] = useState<BulkRow[]>(() => (start !== undefined ? [...start] : startRows(descriptions)));
   const [busy, setBusy] = useState(false);
 
   const patch = (at: number, change: Partial<BulkRow>): void =>
@@ -87,11 +93,19 @@ export function AddAllIngredients({
   return (
     <section className="units bulk-add">
       <h2>Add the new lines as ingredients</h2>
-      <p className="muted">
-        One row per line that isn’t in your ingredients yet. Say how you count each one — the
-        receipt can’t tell that. A pack size is filled in only where the line prints it. Untick any
-        you don’t want.
-      </p>
+      {from === 'card' ? (
+        <p className="muted">
+          One row per line on the card that isn’t in your ingredients yet. How you count it is filled
+          in from how the card measures it — grams by the kg, millilitres by the litre. A spoon or a
+          pint can’t be turned into either, so those rows ask. Untick any you don’t want.
+        </p>
+      ) : (
+        <p className="muted">
+          One row per line that isn’t in your ingredients yet. Say how you count each one — the
+          receipt can’t tell that. A pack size is filled in only where the line prints it. Untick any
+          you don’t want.
+        </p>
+      )}
 
       {/* One tap for every row whose line PRINTS a weight or volume — "750G"
           is counted by the kg, "2L" by the litre. Rows without one stay his. */}

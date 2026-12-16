@@ -258,3 +258,53 @@ export function countPrintedPacks(rows: readonly BulkRow[]): BulkRow[] {
     return unit === null ? r : { ...r, stockUnit: unit };
   });
 }
+
+/** A recipe-card line with a quantity, whose ingredient isn't in his book yet. */
+export interface CardLineToAdd {
+  readonly read: string;
+  readonly unit: string;
+}
+
+/**
+ * One checklist row per new ingredient on a scanned RECIPE CARD.
+ *
+ * FOUND IN TESTING (16 Dec): a shepherd's pie card read perfectly, then left 6
+ * of its 9 lines off the recipe — lamb, potatoes, stock — because none was in
+ * his ingredients yet, and the only way on was to type each into Library and
+ * scan again. The invoice already offers "add them all"; the card now does too.
+ *
+ * How it is counted comes from the unit the CARD measures it in, by physics
+ * only: grams → kg, millilitres → L, a count → each. A spoon or a pint has no
+ * agreed weight or volume per ingredient, so that row starts blank and asks.
+ * No pack size — a recipe card says nothing about how it is bought.
+ */
+export function rowsFromCard(lines: readonly CardLineToAdd[]): BulkRow[] {
+  const countAs = (unit: string): string => {
+    const u = unit.trim().toLowerCase();
+    if (u === 'g' || u === 'kg') return 'kg';
+    if (u === 'ml' || u === 'cl' || u === 'l') return 'L';
+    if (u === 'each') return 'each';
+    return '';
+  };
+  const seen = new Set<string>();
+  const rows: BulkRow[] = [];
+  for (const line of lines) {
+    // "onions, diced" is onions: the preparation belongs to the recipe, not the ingredient.
+    const plain = (line.read.split(',')[0] ?? line.read).trim();
+    if (plain === '') continue;
+    const name = plain.charAt(0).toUpperCase() + plain.slice(1);
+    if (seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    rows.push({
+      description: line.read,
+      include: true,
+      name,
+      stockUnit: countAs(line.unit),
+      packSize: '',
+      packUnit: '',
+      articleCode: null,
+      notFood: false,
+    });
+  }
+  return rows;
+}

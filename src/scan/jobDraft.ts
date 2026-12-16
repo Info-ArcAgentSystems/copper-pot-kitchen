@@ -392,6 +392,20 @@ export function draftGaps(draft: JobSheetDraft): readonly Gap[] {
   return gaps;
 }
 
+/**
+ * Wording on the sheet that sounds like a serious allergy — "severe nut
+ * allergy – EpiPen!", "anaphylactic", "coeliac". Only to put it FIRST and say it
+ * loudly on the review; it decides nothing. He still names it and sets its
+ * severity himself, and nothing is ever said to be safe (Rule 9).
+ *
+ * FOUND IN TESTING (16 Dec): "1 x severe nut allergy – EpiPen!" sat in the list
+ * looking exactly like "a couple who don't eat pork".
+ */
+export function soundsSerious(wording: string | null): boolean {
+  if (wording === null) return false;
+  return /\b(sever\w*|anaphyla\w*|epi-?pens?|allerg\w*|coeliac|celiac|life[- ]threatening|nut|nuts|peanuts?|shellfish)\b/i.test(wording);
+}
+
 /** Deduplicated, in sheet order — a sheet listing a dish twice creates it once. */
 const creations = (names: readonly string[]): readonly string[] => [...new Set(names)];
 

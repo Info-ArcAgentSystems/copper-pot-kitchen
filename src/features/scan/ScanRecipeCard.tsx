@@ -17,7 +17,11 @@ import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository } from '../../data/repositories';
 import { commitScannedRecipe } from '../../scan/commit';
 import { parseRecipeCard } from '../../scan/parseImage';
-import { reviewRecipeCard, type RecipeCardReview } from '../../scan/recipeCard';
+import { reviewRecipeCard, type RecipeCardRead, type RecipeCardReview } from '../../scan/recipeCard';
+import { rowsFromCard } from '../../scan/bulkIngredients';
+import { AddAllIngredients } from './AddAllIngredients';
+import { useKitchen } from '../../auth/kitchenState';
+import type { KitchenId } from '../../engine/types';
 import { toScaledDataUrl } from './scaleImage';
 import { PhotoGate } from './PhotoGate';
 import { Screen } from '../../ui/Screen';
@@ -33,6 +37,12 @@ export function ScanRecipeCard(): ReactNode {
   const [refusal, setRefusal] = useState<string | null>(null);
   const reading = useReading();
   const [review, setReview] = useState<RecipeCardReview | null>(null);
+  /** What the card said, kept so it can be checked again once new ingredients exist. */
+  const [cardRead, setCardRead] = useState<RecipeCardRead | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [addedNote, setAddedNote] = useState<string | null>(null);
+  const { state: kitchen } = useKitchen();
+  const kitchenId = (kitchen.status === 'ready' ? kitchen.membership.kitchenId : '') as KitchenId;
   const [saved, setSaved] = useState<string | null>(null);
 
   const sources: readonly DataSource[] = [
@@ -73,6 +83,7 @@ export function ScanRecipeCard(): ReactNode {
 
       // Matching happens here, never server-side. The model was never told which
       // ingredients exist.
+      setCardRead(reply.read);
       setReview(
         reviewRecipeCard(reply.read, {
           ingredients: ingredients.state.status === 'ready' ? ingredients.state.data : [],
@@ -94,6 +105,29 @@ export function ScanRecipeCard(): ReactNode {
     setRefusal(null);
     setReview(null);
     setSaved(null);
+    setCardRead(null);
+    setAdding(false);
+    setAddedNote(null);
+  };
+
+  /** Lines with a quantity whose ingredient isn't in his book: what "add them" offers. */
+  const newLines =
+    review === null
+      ? []
+      : rowsFromCard(
+          review.components
+            .filter((c) => c.ingredient.kind === 'new')
+            .map((c) => ({ read: c.read, unit: c.unit as string })),
+        );
+
+  /** New ingredients now exist: check the same card again against the fresh list. */
+  const recheck = async (note: string): Promise<void> => {
+    if (cardRead === null) return;
+    const fresh = await ingredientRepository(db).list();
+    setReview(reviewRecipeCard(cardRead, { ingredients: fresh }));
+    ingredients.reload();
+    setAdding(false);
+    setAddedNote(note);
   };
 
   const readFailed = refusal !== null && review === null && reading.lastFile !== null && reading.progress === null;
@@ -152,7 +186,45 @@ export function ScanRecipeCard(): ReactNode {
 
       {saved !== null && <p className="muted">Saved. It is in your recipes now.</p>}
 
-      {review !== null && (
+      {review !== null && !adding && newLines.length > 0 && (
+        <div className="unresolved-block">
+          <p>
+            <strong>
+              {newLines.length} line{newLines.length === 1 ? ' isn’t' : 's aren’t'} in your ingredients yet
+            </strong>
+            , so {newLines.length === 1 ? 'it would be' : 'they would be'} left off this recipe. Add{' '}
+            {newLines.length === 1 ? 'it' : 'them'} here and the card is checked again.
+          </p>
+          <div className="actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => setAdding(true)}>
+              Add {newLines.length} as ingredient{newLines.length === 1 ? '' : 's'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {review !== null && adding && (
+        <AddAllIngredients
+          descriptions={[]}
+          start={newLines}
+          from="card"
+          existing={ingredients.state.status === 'ready' ? ingredients.state.data : []}
+          kitchenId={kitchenId}
+          supplierId={null}
+          onCancel={() => setAdding(false)}
+          onDone={(result) =>
+            void recheck(
+              result.failed.length === 0
+                ? `Added ${result.added.length} ingredient${result.added.length === 1 ? '' : 's'}. None has allergens recorded yet — check them in Library → Ingredients.`
+                : `Added ${result.added.length}; ${result.failed.length} could not be saved (${result.failed.map((f) => f.name).join(', ')}).`,
+            )
+          }
+        />
+      )}
+
+      {addedNote !== null && !adding && <p className="muted" role="status">{addedNote}</p>}
+
+      {review !== null && !adding && (
         <RecipeDraft
           review={review}
           busy={busy}

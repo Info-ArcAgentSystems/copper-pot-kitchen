@@ -5334,3 +5334,121 @@ button.ghost {
 .panel-block > * + * {
   margin-top: var(--space-2);
 }
+
+/* ---------------------------------------------------------------------------
+   PANEL SKIN for the screens' own sections (17 Dec, stage 4).
+
+   Shopping's supplier groups, Prep's days, Packing's jobs, Money's job rows,
+   "Needs fixing", and the form sections in Jobs, Ingredients and Recipes each
+   already group their content under a heading. They get the panel look here —
+   a box, the heading as a header bar with a line under it — so every screen
+   reads the same way without touching what any of them works out.
+   --------------------------------------------------------------------------- */
+
+.supplier-group,
+.prep-day,
+.pack-job,
+.money-row,
+.needs-fixing,
+fieldset.units {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 0 var(--space-5) var(--space-4);
+  overflow: hidden;
+}
+
+.supplier-group > h2,
+.prep-day > h2,
+.pack-job > h2,
+.money-row > h2,
+.money-row > .money-row-head,
+.needs-fixing > h2,
+fieldset.units > legend {
+  float: left;
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--space-5));
+  margin: 0 calc(-1 * var(--space-5)) var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-display);
+  font-size: var(--size-body);
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: var(--text);
+}
+
+.supplier-group > h2 + *,
+.prep-day > h2 + *,
+.pack-job > h2 + *,
+.money-row > h2 + *,
+.money-row > .money-row-head + *,
+.needs-fixing > h2 + *,
+fieldset.units > legend + * {
+  clear: both;
+}
+
+/* Two section boxes in a row are two boxes, not one. */
+.supplier-group + .supplier-group,
+.prep-day + .prep-day,
+.pack-job + .pack-job,
+.money-row + .money-row,
+fieldset.units + fieldset.units {
+  margin-top: var(--space-4);
+}
+
+/* "Check these yourself": its own amber box keeps its colour; its heading
+   becomes a header bar like every other. */
+.unresolved-block > h2 {
+  margin: 0 0 var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--warn-border);
+}
+
+@media (max-width: 640px) {
+  .supplier-group,
+  .prep-day,
+  .pack-job,
+  .money-row,
+  .needs-fixing,
+  fieldset.units {
+    padding: 0 var(--space-4) var(--space-3);
+  }
+  .supplier-group > h2,
+  .prep-day > h2,
+  .pack-job > h2,
+  .money-row > h2,
+  .money-row > .money-row-head,
+  .needs-fixing > h2,
+  fieldset.units > legend {
+    width: calc(100% + 2 * var(--space-4));
+    margin: 0 calc(-1 * var(--space-4)) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* Inside a section box: rows divided by a hairline, the box's own padding at
+   the foot (the list's margin would double it), and form sections spaced by
+   the form's own gap. */
+.supplier-group > .records,
+.prep-day > .records,
+.pack-job > .records {
+  margin-bottom: 0;
+  gap: 0;
+}
+
+.supplier-group > .records > li + li,
+.prep-day > .records > li + li,
+.pack-job > .records > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.panel-fields > fieldset.units {
+  margin-bottom: 0;
+}
+
+.panel-fields > fieldset.units + fieldset.units {
+  margin-top: 0;
+}

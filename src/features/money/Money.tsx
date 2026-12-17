@@ -31,7 +31,7 @@ import { BEHIND, DateRangeBar } from '../../ui/DateRangeBar';
 import { SectionHeading } from '../../ui/icons';
 import { WeekChart } from '../../ui/WeekChart';
 import { moneyWeeks } from '../../ui/moneyWeeks';
-import { Stat } from '../../ui/Stat';
+import { Panel, PanelBlock, PanelRow } from '../../ui/Panel';
 import { useAsync } from '../../ui/useAsync';
 import { Screen } from '../../ui/Screen';
 import { SourceNotice } from '../../ui/SourceNotice';
@@ -165,54 +165,42 @@ export function Money(): ReactNode {
       ) : null}
 
       {view !== null && view.rows.length > 0 && (
-        <section>
-          <SectionHeading icon="chart">Across these dates</SectionHeading>
-
-          {/* The same stat cards as Today, so the two screens read alike. A
-              figure that cannot be known is a dash, and its caption says how
-              many jobs it leaves out. */}
-          <div className="stats stats-3">
-            <Stat
-              icon="money"
-              label="Revenue"
-              value={known(view.summary.revenue)}
-              caption={view.summary.revenueNote}
-            />
-            <Stat
-              icon="cart"
-              label="Food cost"
-              value={known(view.summary.foodCost)}
-              caption={view.summary.foodCostNote}
-            />
-            <Stat
-              icon="chart"
-              label="Margin"
-              value={known(view.summary.margin)}
-              caption={view.summary.marginNote}
-            />
-          </div>
-
+        <Panel
+          title="Across these dates"
+          description="What these jobs bring in and cost. A figure that can’t be known says so, and why."
+          footerNote="Margin is shown as an amount. Tell us whether you want it as a share of the price or of the cost."
+        >
+          {(
+            [
+              ['Revenue', view.summary.revenue, view.summary.revenueNote],
+              ['Food cost', view.summary.foodCost, view.summary.foodCostNote],
+              ['Margin', view.summary.margin, view.summary.marginNote],
+            ] as const
+          ).map(([label, value, note]) => (
+            <PanelRow key={label} label={label} hint={note ?? undefined}>
+              {known(value) === null ? (
+                <p className="unresolved">not known</p>
+              ) : (
+                <p className="panel-figure num">{value}</p>
+              )}
+            </PanelRow>
+          ))}
           {/* Rule 15: cancelled jobs are kept and valued, never mixed into what
               was actually earned. */}
           {view.summary.cancelledNote !== null && (
-            <p className="muted">{view.summary.cancelledNote}</p>
+            <PanelBlock>
+              <p className="muted">{view.summary.cancelledNote}</p>
+            </PanelBlock>
           )}
-
-          {/* The open question, said out loud rather than resolved by picking one.
-              A margin as a share of price and as a share of cost are different
-              numbers, and only the owner can say which he runs his business on. */}
-          <p className="hint">
-            Margin is shown as an amount. Tell us whether you want it as a share of the price or
-            of the cost.
-          </p>
-        </section>
+        </Panel>
       )}
 
       {view !== null && view.rows.length > 0 && (
-        <section>
-          <SectionHeading icon="chart">By week</SectionHeading>
-          <WeekChart weeks={view.weeks} />
-        </section>
+        <Panel title="By week" description="Revenue and food cost, week by week.">
+          <PanelBlock>
+            <WeekChart weeks={view.weeks} />
+          </PanelBlock>
+        </Panel>
       )}
 
       {view !== null && view.rows.length > 0 && <SectionHeading icon="jobs">By job</SectionHeading>}

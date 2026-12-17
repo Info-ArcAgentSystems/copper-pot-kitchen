@@ -39,8 +39,18 @@ export function hiddenOnThePage(read: InvoiceRead): boolean {
   const blank = read.lines.filter((l) => l.lineTotalCents === null && (l.foreignCheckCents ?? null) === null);
   if (blank.length === 0) return false;
   const said = read.uncertain.map((u) => `${u.field} ${u.saw ?? ''}`.toLowerCase());
-  return blank.every((l) => said.some((s) => s.includes(l.description.toLowerCase())));
+  // Named by the line's own words…
+  const named = blank.filter((l) => said.some((s) => s.includes(l.description.toLowerCase())));
+  // …or by position ("lines[3]: price obscured by black mark" — FOUND IN TESTING,
+  // 17 Dec). A position can't be trusted once pieces are merged, so instead count
+  // the notes that plainly say a price can't be seen: one per blank line, never
+  // one note excusing several.
+  const unseen = said.filter((s) => HIDDEN.test(s) && !named.some((l) => s.includes(l.description.toLowerCase())));
+  return blank.length - named.length <= unseen.length;
 }
+
+/** Words for a price that is on the page but cannot be read. */
+const HIDDEN = /\b(obscur\w*|covered|illegible|unreadable|not readable|can(no|')t (be )?read|smudg\w*|stain\w*|torn|blot\w*|mark(ed)? over|hidden)\b/i;
 
 export async function readUntilItAddsUp(
   attempt: () => Promise<Reading>,

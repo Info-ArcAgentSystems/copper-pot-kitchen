@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { reconcileReason, type InvoiceRead } from '../../src/scan/invoice';
 import { hiddenOnThePage, readUntilItAddsUp } from '../../src/scan/invoiceRetry';
-import { betterPage, dateFromHeader, headingsWithoutJobs, monthYearFromHeader, type PageRead, type SittingRead } from '../../src/scan/page';
+import { betterPage, bookingLinesLeftOut, dateFromHeader, headingsWithoutJobs, monthYearFromHeader, possiblyMissing, type PageRead, type SittingRead } from '../../src/scan/page';
 import { validateInvoice } from '../../src/scan/parseImage';
 import { reviewRecipeCard, type RecipeCardRead } from '../../src/scan/recipeCard';
 
@@ -64,6 +64,23 @@ describe('a heading with no booking is read again, and the fuller reading kept',
     expect(headingsWithoutJobs(dropped)).toEqual(['Mary - Tranquility House']);
     expect(betterPage(dropped, whole)).toBe(whole);
     expect(betterPage(whole, dropped)).toBe(whole);
+  });
+
+  it('also re-reads when a booking came back as loose lines (live, 16 Dec)', () => {
+    const loose: PageRead = {
+      pageHeader: 'WEEKEND 18 - 22 DEC 2026',
+      blocks: [siobhan],
+      unplaced: ['Mary - Tranquility House', 'SAT 19TH 9.30AM 10PPL', '6 x Full Irish', '4 x Pancakes Gluten Free', 'Ring Siobhan re: wine order!!'],
+      uncertain: [],
+    };
+    expect(bookingLinesLeftOut(loose)).toEqual(['SAT 19TH 9.30AM 10PPL']);
+    expect(possiblyMissing(loose)).toBe(1);
+    expect(betterPage(loose, whole)).toBe(whole);
+  });
+
+  it('a stray note with no day is not a missing booking', () => {
+    const note: PageRead = { ...whole, unplaced: ['Ring Siobhan re: wine order!!'] };
+    expect(possiblyMissing(note)).toBe(0);
   });
 
   it('keeps the first reading when the second is no better', () => {
@@ -143,6 +160,25 @@ describe('a price the scanner says it cannot see', () => {
     expect(reads).toBe(1);
     expect(settled.kind).toBe('refused');
     if (settled.kind === 'refused') expect(settled.closest).toBe(stained);
+  });
+
+  it('also when the scanner names the line by position (live, 17 Dec)', () => {
+    const byPosition = invoice({ ...stained, uncertain: [{ field: 'lines[3].lineTotalPrinted', saw: 'Price obscured by a black mark' }] });
+    expect(hiddenOnThePage(byPosition)).toBe(true);
+  });
+
+  it('one "obscured" note never excuses two blank prices', () => {
+    const two = invoice({
+      lines: [line('TOMATOES VINE 500G', 1), line('CHICKEN THIGHS 1KG', null), line('FETA 200G', null)],
+      printedTotalsCents: [500],
+      uncertain: [{ field: 'lines[1].lineTotalPrinted', saw: 'price obscured' }],
+    });
+    expect(hiddenOnThePage(two)).toBe(false);
+  });
+
+  it('a note that says nothing about the price being hidden does not count', () => {
+    const vague = invoice({ ...stained, uncertain: [{ field: 'lines[3].lineTotalPrinted', saw: 'unsure' }] });
+    expect(hiddenOnThePage(vague)).toBe(false);
   });
 
   it('still re-reads a blank price the scanner did NOT explain', async () => {

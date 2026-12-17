@@ -72,7 +72,7 @@ import {
   monthQuestion,
   needsDateConfirm,
   betterPage,
-  headingsWithoutJobs,
+  possiblyMissing,
   phoneAction,
   saveable,
   setHeading,
@@ -326,7 +326,7 @@ export function ScanJobSheet(): ReactNode {
 
       // A heading came back with no booking under it: read the page once more
       // and keep the fuller reading (see `betterPage`).
-      if (reply.kind === 'read' && headingsWithoutJobs(reply.page).length > 0) {
+      if (reply.kind === 'read' && possiblyMissing(reply.page) > 0) {
         r.step({
           stage: 'reading',
           done: 0,
@@ -1416,6 +1416,17 @@ export function ScanJobSheet(): ReactNode {
                 : `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} found on this page`}
             </p>
             {underLine() !== null && <p className="muted">{underLine()}</p>}
+            {(page.bookingLinesLeftOut ?? []).length > 0 && (
+              <div className="unresolved-block" role="alert">
+                <p>
+                  <strong>A booking may be missing.</strong>{' '}
+                  {(page.bookingLinesLeftOut ?? []).map((l) => `“${l}”`).join(', ')}{' '}
+                  {(page.bookingLinesLeftOut ?? []).length === 1 ? 'reads' : 'read'} like a booking, but no job was made
+                  from {(page.bookingLinesLeftOut ?? []).length === 1 ? 'it' : 'them'}. Check the sheet: if a booking is
+                  missing here, scan the page again.
+                </p>
+              </div>
+            )}
             {(page.headingsWithoutJobs ?? []).length > 0 && (
               <div className="unresolved-block" role="alert">
                 <p>

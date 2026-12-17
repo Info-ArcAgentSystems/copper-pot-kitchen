@@ -59,6 +59,22 @@ const MODEL = 'gpt-4o';
 const INVOICE_MODEL = Deno.env.get('PARSE_IMAGE_INVOICE_MODEL') ?? 'gpt-5.6-terra';
 
 /**
+ * JOB SHEETS AND RECIPE CARDS ARE READ BY THE STRONGER MODEL TOO.
+ *
+ * FOUND IN TESTING (16–17 Dec, the scanner self-test): on the same photo,
+ * gpt-4o dropped a whole booking in about one read in three — once with no
+ * trace at all, so nothing downstream could catch it — turned "DEC'26" into
+ * DEC"26, and read "Makes 1 loaf" as one portion. The stronger model, on 8
+ * reads of the same two sheets, read every booking and every title right, and
+ * read the recipe cards identically on every run. A booking left out is a job
+ * nobody cooks for; that is worth the stronger model.
+ *
+ * Menus stay on MODEL: a menu only names dishes to search for, and gpt-4o read
+ * them right on every run.
+ */
+const STRONG_MODES: ReadonlySet<string> = new Set(['invoice', 'job_sheet', 'recipe_card']);
+
+/**
  * CORS, and why every response carries it.
  *
  * The browser sends a preflight OPTIONS before the POST, because the request has
@@ -702,7 +718,7 @@ serve(async (request: Request): Promise<Response> => {
     return json({ reason: 'OPENAI_API_KEY is not set on this function.' }, 500);
   }
 
-  let payload: { image?: unknown; images?: unknown; mode?: unknown; part?: unknown };
+  let payload: { image?: unknown; images?: unknown; mode?: unknown; part?: unknown; model?: unknown };
   try {
     payload = (await request.json()) as typeof payload;
   } catch {
@@ -784,7 +800,14 @@ serve(async (request: Request): Promise<Response> => {
     }),
   });
 
-  let readBy = requested === 'invoice' ? INVOICE_MODEL : MODEL;
+  /*
+   * WHICH MODEL READS. Normally decided here, by mode. A caller may ask for one
+   * of the TWO models this function already uses, and nothing else — so the
+   * scanner self-test can compare them on the same page without changing what
+   * the app gets. Anything else asked for is ignored, never passed on.
+   */
+  const askedFor = typeof payload.model === 'string' && [MODEL, INVOICE_MODEL].includes(payload.model) ? payload.model : null;
+  let readBy = askedFor ?? (STRONG_MODES.has(requested) ? INVOICE_MODEL : MODEL);
   let upstream = await ask(readBy);
   // The stronger model refused (a 4xx other than auth or rate limit): the same
   // request, the standard model. A 401 or 429 would only fail the same way twice.

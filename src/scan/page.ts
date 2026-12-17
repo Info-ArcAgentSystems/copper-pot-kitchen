@@ -354,6 +354,28 @@ export interface PageDraft {
    * job, so this is said loudly rather than in a grey line.
    */
   readonly headingsWithoutJobs?: readonly string[];
+  /** Lines left unplaced that read like a booking ("SAT 19TH 9.30AM 10PPL"). See `bookingLinesLeftOut`. */
+  readonly bookingLinesLeftOut?: readonly string[];
+}
+
+/**
+ * Lines the read left unplaced that look like a BOOKING: a weekday and a day
+ * number, "SAT 19TH 9.30AM 10PPL".
+ *
+ * FOUND IN TESTING (16 Dec, live): a whole booking came back as loose lines —
+ * its heading, its "SAT 19TH" line and its dishes all in "not placed in any
+ * job". Listed, so not silent, but no job was made and nothing re-read it. A
+ * stray note ("Ring Siobhan re: wine order!!") names no day, and stays a note.
+ */
+export function bookingLinesLeftOut(page: PageRead): string[] {
+  return page.unplaced.filter((line) =>
+    /\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)[a-z]*\.?\s*\d{1,2}(st|nd|rd|th)?\b/i.test(line),
+  );
+}
+
+/** How many bookings the read may have missed: empty headings, and booking lines left loose. */
+export function possiblyMissing(page: PageRead): number {
+  return headingsWithoutJobs(page).length + bookingLinesLeftOut(page).length;
 }
 
 /**
@@ -367,7 +389,7 @@ export interface PageDraft {
  */
 export function betterPage(first: PageRead, second: PageRead): PageRead {
   const sittings = (p: PageRead): number => p.blocks.reduce((a, b) => a + b.sittings.length, 0);
-  const missing = (p: PageRead): number => headingsWithoutJobs(p).length;
+  const missing = (p: PageRead): number => possiblyMissing(p);
   if (missing(second) !== missing(first)) return missing(second) < missing(first) ? second : first;
   return sittings(second) > sittings(first) ? second : first;
 }
@@ -593,6 +615,7 @@ export function draftPage(
     uncertain: page.uncertain,
     headerDatesConfirmed: false,
     headingsWithoutJobs: headingsWithoutJobs(page),
+    bookingLinesLeftOut: bookingLinesLeftOut(page),
   };
 }
 

@@ -360,9 +360,8 @@ function RecipeDraft({
             {leftOff > 0 && (
               <li>
                 {leftOff} {leftOff === 1 ? 'line is' : 'lines are'} not in your ingredients, so{' '}
-                {leftOff === 1 ? 'it' : 'they'} will be left off. Add{' '}
-                {leftOff === 1 ? 'it' : 'them'} in Library → Ingredients and scan again — the
-                scanner never creates ingredients for you.
+                {leftOff === 1 ? 'it' : 'they'} will be left off unless you add{' '}
+                {leftOff === 1 ? 'it' : 'them'} first, with “Add as ingredients” at the top.
               </li>
             )}
             {review.warnings.map((w) => (

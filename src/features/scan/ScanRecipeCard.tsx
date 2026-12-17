@@ -17,7 +17,7 @@ import { supabaseClient, supabaseDb } from '../../data/client';
 import { ingredientRepository } from '../../data/repositories';
 import { commitScannedRecipe } from '../../scan/commit';
 import { parseRecipeCard } from '../../scan/parseImage';
-import { reviewRecipeCard, type RecipeCardRead, type RecipeCardReview } from '../../scan/recipeCard';
+import { notARecipeReason, reviewRecipeCard, type RecipeCardRead, type RecipeCardReview } from '../../scan/recipeCard';
 import { rowsFromCard } from '../../scan/bulkIngredients';
 import { AddAllIngredients } from './AddAllIngredients';
 import { useKitchen } from '../../auth/kitchenState';
@@ -83,6 +83,11 @@ export function ScanRecipeCard(): ReactNode {
 
       // Matching happens here, never server-side. The model was never told which
       // ingredients exist.
+      const notARecipe = notARecipeReason(reply.read);
+      if (notARecipe !== null) {
+        setRefusal(notARecipe);
+        return;
+      }
       setCardRead(reply.read);
       setReview(
         reviewRecipeCard(reply.read, {

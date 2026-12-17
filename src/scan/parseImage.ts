@@ -257,11 +257,38 @@ function sittingFrom(raw: unknown): SittingRead {
  * shape; a reply without is an older function's single job, and it is read as
  * a page with one heading and one booking — exactly what it always meant.
  */
+/**
+ * THE WRONG PAGE IN THE WRONG SCANNER — the reason to show, or null.
+ *
+ * FOUND IN TESTING (17 Dec): a shop receipt scanned as a recipe card became a
+ * "recipe" of ten groceries, with a save button. Every scanner now reports what
+ * the page is; a page of another kind is refused here, whole, with the scanner
+ * to use instead. A reply from before the scanner reported it (no
+ * documentKind) is read as before.
+ */
+export function wrongPageReason(r: Record<string, unknown>, expected: string): string | null {
+  if (r['documentKind'] !== 'other') return null;
+  const looksLike = text(r['documentLooksLike']) ?? 'something else';
+  const l = looksLike.toLowerCase();
+  const instead = /receipt|invoice|till|bill\b/.test(l)
+    ? ' Scan it under Invoice.'
+    : /menu/.test(l)
+      ? ' Scan it under Menu.'
+      : /recipe/.test(l)
+        ? ' Scan it under Recipe card.'
+        : /booking|job sheet|catering|schedule/.test(l)
+          ? ' Scan it under Job sheet.'
+          : '';
+  return `This doesn’t look like ${expected} — it looks like ${looksLike}. Nothing was read from it.${instead}`;
+}
+
 export function validatePage(raw: unknown): PageReply {
   const single = validateScan(raw);
   if (single.kind === 'unresolved') return single;
 
   const r = (raw as { read: Record<string, unknown> }).read;
+  const wrong = wrongPageReason(r, 'a job sheet');
+  if (wrong !== null) return { kind: 'unresolved', reason: wrong };
 
   if (Array.isArray(r['blocks'])) {
     const blocks: BlockRead[] = r['blocks'].map((b) => {
@@ -427,6 +454,8 @@ export function validateRecipeCard(raw: unknown): RecipeCardReply {
   if (!envelope.ok) return { kind: 'unresolved', reason: envelope.reason };
 
   const r = envelope.read;
+  const wrong = wrongPageReason(r, 'a recipe card');
+  if (wrong !== null) return { kind: 'unresolved', reason: wrong };
   const yieldRead = text(r['yieldType']);
 
   return {
@@ -694,6 +723,9 @@ export async function parseInvoice(
 export function validateMenu(raw: unknown): MenuReply {
   const envelope = unwrap(raw);
   if (!envelope.ok) return { kind: 'unresolved', reason: envelope.reason };
+
+  const wrong = wrongPageReason(envelope.read, 'a menu');
+  if (wrong !== null) return { kind: 'unresolved', reason: wrong };
 
   const dishes = Array.isArray(envelope.read['dishes'])
     ? envelope.read['dishes']

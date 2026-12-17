@@ -123,6 +123,21 @@ function resolve(name: string, ingredients: readonly Ingredient[]): Resolved<Ing
   return { kind: 'matched', record: matches[0] as Ingredient, read: trimmed };
 }
 
+/**
+ * A "recipe" with no name, no method and not one quantity is not a recipe,
+ * whatever the scanner said the page was. The backstop to the scanner's own
+ * documentKind — FOUND IN TESTING (17 Dec): a shop receipt came back as ten
+ * nameless, unquantified lines with a save button under them.
+ */
+export function notARecipeReason(read: RecipeCardRead): string | null {
+  const noName = read.name === null || read.name.trim() === '';
+  const noMethod = read.method === null || read.method.trim() === '';
+  const noQuantity = read.components.every((c) => c.qty === null);
+  return noName && noMethod && noQuantity
+    ? 'This doesn’t look like a recipe card — no name, no method and no quantities were read from it. Nothing was read from it. A shop receipt goes under Invoice.'
+    : null;
+}
+
 export function reviewRecipeCard(
   read: RecipeCardRead,
   owner: RecipeCardOwnerData,

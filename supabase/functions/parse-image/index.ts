@@ -214,6 +214,16 @@ const JOB_SHEET_TOOL = [
       parameters: {
         type: 'object',
         properties: {
+          documentKind: {
+            type: 'string',
+            enum: ['job_sheet', 'other'],
+            description:
+              'What this page is. "other" for anything that is not a job sheet or list of catering bookings — a shop receipt, a supplier invoice, a menu, a recipe, a list of bookings.',
+          },
+          documentLooksLike: {
+            type: ['string', 'null'],
+            description: 'Only when documentKind is "other": a few words for what the page is, e.g. "a shop receipt". Null otherwise.',
+          },
           pageHeader: {
             type: ['string', 'null'],
             description: 'The title line at the top of the page, verbatim. It often carries the month and year.',
@@ -265,7 +275,7 @@ const JOB_SHEET_TOOL = [
             description: 'Anything about the page as a whole — its title, its headings — you could not read confidently.',
           },
         },
-        required: ['pageHeader', 'blocks', 'unplaced', 'uncertain'],
+        required: ['documentKind', 'documentLooksLike', 'pageHeader', 'blocks', 'unplaced', 'uncertain'],
       },
     },
   },
@@ -349,6 +359,16 @@ const RECIPE_CARD_TOOL = [
       parameters: {
         type: 'object',
         properties: {
+          documentKind: {
+            type: 'string',
+            enum: ['recipe', 'other'],
+            description:
+              'What this page is. "other" for anything that is not a recipe (a card, a page, a handwritten recipe) — a shop receipt, a supplier invoice, a menu, a recipe, a list of bookings.',
+          },
+          documentLooksLike: {
+            type: ['string', 'null'],
+            description: 'Only when documentKind is "other": a few words for what the page is, e.g. "a shop receipt". Null otherwise.',
+          },
           name: { type: ['string', 'null'], description: 'The recipe name, as written.' },
           course: {
             type: ['string', 'null'],
@@ -402,7 +422,7 @@ const RECIPE_CARD_TOOL = [
             },
           },
         },
-        required: ['name', 'course', 'yieldType', 'portionsPerBatch', 'batchUnit', 'components', 'method', 'uncertain'],
+        required: ['documentKind', 'documentLooksLike', 'name', 'course', 'yieldType', 'portionsPerBatch', 'batchUnit', 'components', 'method', 'uncertain'],
       },
     },
   },
@@ -612,8 +632,18 @@ const MENU_TOOL = [
       parameters: {
         type: 'object',
         additionalProperties: false,
-        required: ['dishes', 'uncertain'],
+        required: ['documentKind', 'documentLooksLike', 'dishes', 'uncertain'],
         properties: {
+          documentKind: {
+            type: 'string',
+            enum: ['menu', 'other'],
+            description:
+              'What this page is. "other" for anything that is not a menu of dishes — a shop receipt, a supplier invoice, a menu, a recipe, a list of bookings.',
+          },
+          documentLooksLike: {
+            type: ['string', 'null'],
+            description: 'Only when documentKind is "other": a few words for what the page is, e.g. "a shop receipt". Null otherwise.',
+          },
           dishes: {
             type: 'array',
             description:
@@ -654,11 +684,42 @@ Return the read_menu tool. There is nothing else to return.`;
  * deployments of the same skeleton would be three places to fix the next CORS
  * bug.
  */
+/**
+ * THE WRONG PAGE IN THE WRONG SCANNER.
+ *
+ * FOUND IN TESTING (17 Dec): a shop receipt scanned as a recipe card came back
+ * as a recipe of ten groceries — "MILK SEMI SKIMMED 2L", "BACON BACK 300G" —
+ * with a save button under it. The invoice scanner already refused a menu;
+ * every scanner now says what the page is first, and reads nothing from a page
+ * that isn't its kind.
+ */
+function notThis(what: string, from: string, kind: string): string {
+  return `
+
+NOT ${what.toUpperCase()}. First decide what this page is. If it is not ${what} — a shop
+receipt, a supplier invoice, a menu, a recipe, a list of bookings, anything else — set
+documentKind to "other", say in a few words what it is in documentLooksLike, and return
+nothing else: empty lists, nulls. Never turn the lines of another kind of page into
+${from}. If it IS ${what}, set documentKind to "${kind}" and documentLooksLike to null.`;
+}
+
 const MODES: Record<string, { tools: unknown; system: string; ask: string }> = {
-  job_sheet: { tools: JOB_SHEET_TOOL, system: JOB_SHEET_SYSTEM, ask: 'Read this job sheet.' },
-  recipe_card: { tools: RECIPE_CARD_TOOL, system: RECIPE_CARD_SYSTEM, ask: 'Read this recipe card.' },
+  job_sheet: {
+    tools: JOB_SHEET_TOOL,
+    system: JOB_SHEET_SYSTEM + notThis('a job sheet or a list of catering bookings', 'bookings', 'job_sheet'),
+    ask: 'Read this job sheet.',
+  },
+  recipe_card: {
+    tools: RECIPE_CARD_TOOL,
+    system: RECIPE_CARD_SYSTEM + notThis('a recipe', 'ingredients or a method', 'recipe'),
+    ask: 'Read this recipe card.',
+  },
   invoice: { tools: INVOICE_TOOL, system: INVOICE_SYSTEM, ask: 'Read this invoice.' },
-  menu: { tools: MENU_TOOL, system: MENU_SYSTEM, ask: 'Read the dish names off this menu.' },
+  menu: {
+    tools: MENU_TOOL,
+    system: MENU_SYSTEM + notThis('a menu', 'dishes', 'menu'),
+    ask: 'Read the dish names off this menu.',
+  },
 };
 
 serve(async (request: Request): Promise<Response> => {

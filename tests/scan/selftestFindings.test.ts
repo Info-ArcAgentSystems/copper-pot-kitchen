@@ -231,3 +231,41 @@ describe('a serious allergy on a sheet is said loudly', () => {
     expect(soundsSerious(null)).toBe(false);
   });
 });
+
+describe('the wrong page in the wrong scanner is refused', () => {
+  it('a receipt scanned as a recipe card is refused, and pointed at Invoice', async () => {
+    const { validateRecipeCard } = await import('../../src/scan/parseImage');
+    const r = validateRecipeCard({
+      read: { documentKind: 'other', documentLooksLike: 'a shop receipt', name: null, course: null, yieldType: null, portionsPerBatch: null, batchUnit: null, components: [], method: null, uncertain: [] },
+    });
+    expect(r.kind).toBe('unresolved');
+    if (r.kind === 'unresolved') {
+      expect(r.reason).toBe('This doesn’t look like a recipe card — it looks like a shop receipt. Nothing was read from it. Scan it under Invoice.');
+    }
+  });
+
+  it('a menu scanned as a job sheet, and a recipe as a menu, are refused too', async () => {
+    const { validatePage, validateMenu } = await import('../../src/scan/parseImage');
+    const page = validatePage({ read: { documentKind: 'other', documentLooksLike: 'a Christmas party menu', pageHeader: null, blocks: [], unplaced: [], uncertain: [] } });
+    expect(page.kind === 'unresolved' && page.reason).toMatch(/looks like a Christmas party menu.*Scan it under Menu\./);
+    const menu = validateMenu({ read: { documentKind: 'other', documentLooksLike: 'a handwritten recipe card', dishes: [], uncertain: [] } });
+    expect(menu.kind === 'unresolved' && menu.reason).toMatch(/Scan it under Recipe card\./);
+  });
+
+  it('the right page, and a reply from before the scanner said what the page is, still read', async () => {
+    const { validateRecipeCard, validateMenu } = await import('../../src/scan/parseImage');
+    expect(validateMenu({ read: { documentKind: 'menu', documentLooksLike: null, dishes: ['Prawn Cocktail'], uncertain: [] } }).kind).toBe('read');
+    expect(validateMenu({ read: { dishes: ['Prawn Cocktail'], uncertain: [] } }).kind).toBe('read');
+    expect(validateRecipeCard({ read: { name: 'Shepherd’s Pie', course: 'main', yieldType: 'batch', portionsPerBatch: 8, batchUnit: null, components: [{ name: 'lamb mince', qty: 1, unit: 'kg' }], method: null, uncertain: [] } }).kind).toBe('read');
+  });
+
+  it('backstop: no name, no method, no quantity is not a recipe — as read live (17 Dec)', async () => {
+    const { notARecipeReason } = await import('../../src/scan/recipeCard');
+    const groceries = { name: null, course: null, yieldType: null, portionsPerBatch: null, batchUnit: null, method: null, uncertain: [],
+      components: ['MILK SEMI SKIMMED 2L', 'CHEDDAR MATURE 400G', 'BACON BACK 300G'].map((name) => ({ name, qty: null, unit: null })) } as unknown as RecipeCardRead;
+    expect(notARecipeReason(groceries)).toMatch(/doesn’t look like a recipe card/);
+    // A real card with only a name, or only quantities, is never refused.
+    expect(notARecipeReason({ ...groceries, name: "Mam's Brown Bread" })).toBeNull();
+    expect(notARecipeReason({ ...groceries, components: [{ name: 'flour', qty: 450, unit: 'g' }] })).toBeNull();
+  });
+});

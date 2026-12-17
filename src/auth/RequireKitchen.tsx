@@ -6,13 +6,18 @@
  * is the difference between "sign in" and "your access was removed".
  */
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useKitchen } from './kitchenState';
-import { SignIn } from './SignIn';
-import { signOut } from './session';
+import { SetNewPassword, SignIn } from './SignIn';
+import { arrivedFromResetLink, onPasswordRecovery, signOut } from './session';
 
 export function RequireKitchen({ children }: { children: ReactNode }): ReactNode {
   const { state, refresh } = useKitchen();
+
+  // Opened from a password-reset email: the link signs the account in, but the
+  // app must not open until a new password is set.
+  const [recovering, setRecovering] = useState(arrivedFromResetLink);
+  useEffect(() => onPasswordRecovery(() => setRecovering(true)), []);
 
   if (state.status === 'loading') {
     return (
@@ -23,6 +28,8 @@ export function RequireKitchen({ children }: { children: ReactNode }): ReactNode
   }
 
   if (state.status === 'signed_out') return <SignIn />;
+
+  if (recovering) return <SetNewPassword onDone={() => setRecovering(false)} />;
 
   if (state.status === 'no_kitchen') {
     // Rule 17 working as designed: the account is real, the membership is not.

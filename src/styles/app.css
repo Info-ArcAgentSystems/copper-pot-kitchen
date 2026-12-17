@@ -487,8 +487,7 @@ h3 {
   box-shadow: 0 6px 16px rgb(15 23 42 / 7%);
 }
 
-.centred,
-.signin {
+.centred {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -500,16 +499,6 @@ h3 {
   width: 100%;
 }
 
-.signin form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.signin label {
-  font-weight: 600;
-  margin-top: var(--space-3);
-}
 
 input,
 select,
@@ -601,14 +590,6 @@ button {
   transition-timing-function: var(--ease-out);
 }
 
-.signin button[type='submit'] {
-  margin-top: var(--space-4);
-  /* The fill step, for the same reason `button.primary` uses it — and no longer
-     for the reason this comment used to give, which was about brand copper. */
-  background: var(--accent-strong);
-  color: var(--accent-text);
-  border-color: var(--accent-strong);
-}
 
 button:disabled {
   opacity: 0.6;
@@ -5451,4 +5432,182 @@ fieldset.units + fieldset.units {
 
 .panel-fields > fieldset.units + fieldset.units {
   margin-top: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   SIGNED-OUT SCREENS — sign in, reset, new password.
+
+   Two columns on a wide screen: the name and the promise on the left, the form
+   in a panel on the right. On a phone they stack, the brand shrinks to a header,
+   and the form is what fills the screen.
+   --------------------------------------------------------------------------- */
+
+.signin {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 980px;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+
+@media (min-width: 860px) {
+  .signin {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-6) 64px;
+  }
+}
+
+/* A faint blue wash behind the brand side, so the page is not a flat grey.
+   Not copper: copper is the one brand stroke in the header, and only that. */
+
+#root:has(> .signin) {
+  background:
+    radial-gradient(
+      circle at 15% 20%,
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      transparent 45%
+    ),
+    var(--bg);
+}
+
+.auth-brand h1 {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.auth-mark {
+  width: 56px;
+  height: 56px;
+  padding: var(--space-2);
+  border-radius: 16px;
+  background: var(--accent-subtle);
+  stroke: var(--accent);
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.auth-tagline {
+  margin: var(--space-3) 0 0;
+  font-size: var(--size-lead);
+  color: var(--text);
+  max-width: 32ch;
+}
+
+.auth-promise {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  max-width: 40ch;
+}
+
+/* On a phone the promise is the first thing cut: the form matters more. */
+@media (max-width: 859px) {
+  .auth-promise {
+    display: none;
+  }
+  .auth-mark {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.auth-panel {
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 4%),
+    0 12px 32px rgb(15 23 42 / 8%);
+}
+
+.auth-panel .panel-head h2 {
+  font-size: var(--size-section);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.auth-form label {
+  font-weight: var(--weight-semi);
+  font-size: var(--size-label);
+  color: var(--label);
+  margin-top: var(--space-2);
+}
+
+.auth-form button[type='submit'] {
+  margin-top: var(--space-3);
+  width: 100%;
+}
+
+.auth-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.auth-label-row label {
+  margin-top: 0;
+}
+
+/* Small text link beside a label — the 44px target stays, as padding. */
+.auth-label-row button.link,
+.auth-foot button.link {
+  min-height: var(--touch-min);
+  font-size: var(--size-small);
+  text-decoration: none;
+}
+
+.auth-foot .panel-foot-note {
+  flex: 1 1 auto;
+}
+
+/* Show / Hide sits inside the field, on its right. */
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 76px;
+}
+
+.password-field .password-toggle {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  transform: translateY(-50%);
+  min-height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--size-small);
+}
+
+.password-field .password-toggle:focus-visible {
+  background: var(--accent-subtle);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .password-field .password-toggle:hover {
+    background: var(--accent-subtle);
+  }
+}
+
+.password-field .password-toggle:active {
+  transform: translateY(-50%) scale(0.97);
 }

@@ -19,9 +19,12 @@ export function Panel({
   tone = 'default',
   footer,
   footerNote,
+  actions,
   children,
 }: {
   readonly title: string;
+  /** Buttons that belong to the whole panel, at the right of its header bar ("Add a customer"). */
+  readonly actions?: ReactNode;
   /** One or two sentences: what this part of the screen is for. */
   readonly description?: ReactNode;
   readonly tone?: 'default' | 'danger';
@@ -35,8 +38,11 @@ export function Panel({
   return (
     <section className={tone === 'danger' ? 'panel is-danger' : 'panel'} aria-labelledby={id}>
       <header className="panel-head">
-        <h2 id={id}>{title}</h2>
-        {description !== undefined && <p className="panel-desc">{description}</p>}
+        <div className="panel-head-text">
+          <h2 id={id}>{title}</h2>
+          {description !== undefined && <p className="panel-desc">{description}</p>}
+        </div>
+        {actions !== undefined && <div className="panel-head-actions">{actions}</div>}
       </header>
       {children !== undefined && children !== null && children !== false && (
         <div className="panel-body">{children}</div>

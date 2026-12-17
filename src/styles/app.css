@@ -5090,8 +5090,29 @@ button.ghost {
 }
 
 .panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--border);
+}
+
+.panel-head-text {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.panel-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A panel with nothing under its header has no line under it. */
+.panel-head:last-child {
+  border-bottom: 0;
 }
 
 .panel-head h2 {
@@ -5228,4 +5249,61 @@ button.ghost {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--space-1) var(--space-4);
+}
+
+/* A list inside a panel: rows divided by a hairline, not a card each. */
+.panel .records {
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.panel .records > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.panel .records .record {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding-left: var(--space-5);
+  padding-right: var(--space-5);
+}
+
+.panel .list-tools {
+  margin: 0;
+}
+
+/* A form inside a panel: its fields spaced as one group. */
+.panel-fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.panel-fields > .field {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .panel .records .record {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+  .panel-head-actions {
+    width: 100%;
+  }
+  .panel-head-actions > button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Two panels in one form (Details, then Delete) are two boxes, not one. */
+.record-form > .panel + .panel {
+  margin-top: var(--space-5);
+}
+
+/* The search above a list, divided from the list like any other row. */
+.panel .panel-block + .records {
+  border-top: 1px solid var(--border);
 }

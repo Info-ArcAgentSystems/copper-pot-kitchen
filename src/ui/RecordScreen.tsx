@@ -13,6 +13,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { EmptyState } from './EmptyState';
 import { Screen } from './Screen';
+import { Panel, PanelBlock } from './Panel';
 import { Sheet } from './Sheet';
 import type { IconName } from './icons';
 import { SwipeRow } from './SwipeRow';
@@ -338,11 +339,19 @@ export function RecordScreen<T>({
               );
             })()
           )}
-          {!selecting && (
-            <div className="actions record-actions">
+          <Panel
+            title={`Your ${title.toLowerCase()}`}
+            description={`${state.data.length} in total${
+              visible.length !== state.data.length ? `, ${visible.length} shown` : ''
+            }.`}
+            actions={
+              selecting ? undefined : (
+                <>
+
               {bulk !== undefined && (
                 <button
                   type="button"
+                  className="ghost"
                   onClick={() => {
                     setOutcome(null);
                     setSelecting(true);
@@ -354,10 +363,13 @@ export function RecordScreen<T>({
               <button type="button" className="primary" onClick={() => setEditing(null)}>
                 {addLabel}
               </button>
-            </div>
-          )}
 
+                </>
+              )
+            }
+          >
           {(searchText !== undefined || filters !== undefined) && (
+            <PanelBlock>
             <div className="list-tools">
               {searchText !== undefined && (
                 <input
@@ -391,14 +403,17 @@ export function RecordScreen<T>({
                 </div>
               )}
             </div>
+            </PanelBlock>
           )}
 
           {visible.length === 0 && (
+            <PanelBlock>
             <p className="muted">
               {query.trim() !== ''
                 ? `No ${title.toLowerCase()} match “${query.trim()}”.`
                 : `No ${title.toLowerCase()} here.`}
             </p>
+            </PanelBlock>
           )}
 
           <ul className="records">
@@ -464,6 +479,7 @@ export function RecordScreen<T>({
               );
             })}
           </ul>
+          </Panel>
 
         </>
       )}
@@ -574,45 +590,61 @@ export function RecordForm({
         onSave();
       }}
     >
-      {children}
-
-      {error !== null && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {/* Cancel first, Save last — so the primary is rightmost under the thumb
-          AND the focus order matches what the eye sees. */}
-      <div className="actions">
-        <button type="button" onClick={onCancel} disabled={saving}>
-          Cancel
-        </button>
-        <button type="submit" className="primary" disabled={saving}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </div>
+      <Panel
+        title="Details"
+        footer={
+          // Cancel first, Save last — so the primary is rightmost under the thumb
+          // AND the focus order matches what the eye sees.
+          <>
+            <button type="button" onClick={onCancel} disabled={saving}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </>
+        }
+      >
+        <PanelBlock>
+          <div className="panel-fields">{children}</div>
+        </PanelBlock>
+        {error !== null && (
+          <PanelBlock>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </PanelBlock>
+        )}
+      </Panel>
 
       {onDelete !== undefined && (
-        <div className="danger-zone">
-          {confirming ? (
-            <>
-              <p role="alert">{deleteWarningText ?? 'Delete this record?'}</p>
-              <div className="actions">
-                <button type="button" className="danger" onClick={onDelete} disabled={saving}>
-                  Yes, delete
-                </button>
+        <Panel
+          title="Delete"
+          tone="danger"
+          description={confirming ? undefined : 'Removes it for good. Anything that still uses it is named first.'}
+          footer={
+            confirming ? (
+              <>
                 <button type="button" onClick={() => setConfirming(false)}>
                   Keep it
                 </button>
-              </div>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirming(true)}>
-              Delete
-            </button>
+                <button type="button" className="danger" onClick={onDelete} disabled={saving}>
+                  Yes, delete
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirming(true)}>
+                Delete
+              </button>
+            )
+          }
+        >
+          {confirming && (
+            <PanelBlock>
+              <p role="alert">{deleteWarningText ?? 'Delete this record?'}</p>
+            </PanelBlock>
           )}
-        </div>
+        </Panel>
       )}
     </form>
   );

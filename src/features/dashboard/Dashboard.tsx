@@ -34,8 +34,7 @@ import { needsYou } from '../../ui/needsYou';
 import { readableDate } from '../../ui/jobLabel';
 import { BACKUP_STORAGE_KEY } from '../../ui/backup';
 import { AHEAD, DateRangeBar } from '../../ui/DateRangeBar';
-import { SectionHeading } from '../../ui/icons';
-import { Stat } from '../../ui/Stat';
+import { Panel, PanelBlock, PanelRow } from '../../ui/Panel';
 import { formatMoney } from '../../ui/form';
 import { useAsync } from '../../ui/useAsync';
 import { Screen } from '../../ui/Screen';
@@ -268,6 +267,10 @@ export function Dashboard(): ReactNode {
     { total: 0, counted: 0, missing: 0 },
   );
 
+  /* Jobs in these dates that aren't confirmed (enquiries, mostly): the honest
+     difference between the two counts the view already holds, never a guess. */
+  const notConfirmed = Math.max(0, view.window.jobCount - view.nextJobs.length);
+
   return (
     <Screen
       title="Today"
@@ -280,272 +283,302 @@ export function Dashboard(): ReactNode {
           Add a job
         </Link>
       </p>
-      {/* The SAME date control as Service and Money. It was two loose `.field`
-          divs, which read as two unrelated blocks once the container owns the
-          rhythm — and it was the only one of the three date-ranged screens that
-          did not box its pair. */}
+      {/* The SAME date control as Service and Money. */}
       <DateRangeBar from={from} to={to} setFrom={setFrom} setTo={setTo} presets={AHEAD} />
 
       {/* ------------------------------------------------------------------
-          FOUR FIGURES, read first. Each is a number the engine already worked
-          out for this window — nothing new is calculated here except adding up
-          guest counts that were RECORDED. An unknown is a dash with a caption
-          saying why, never a zero standing in for it.
+          COMING UP — the dates at a glance, in one panel (17 Dec). With no
+          confirmed job, ONE empty state that says what to do, not four cards
+          of zeros. Each figure is one the engine already worked out; an
+          unknown is said in words, never a zero standing in for it.
           ------------------------------------------------------------------ */}
-      <div className="stats">
-        <Stat
-          icon="jobs"
-          label="Confirmed jobs"
-          value={String(view.nextJobs.length)}
-          caption={`${view.window.jobCount} in these dates, enquiries included`}
-        />
-        <Stat
-          icon="guests"
-          label="Guests booked"
-          value={covers.counted === 0 && covers.missing > 0 ? null : String(covers.total)}
-          caption={
-            covers.missing > 0
-              ? `${covers.missing} job${covers.missing === 1 ? ' has' : 's have'} no guest count yet`
-              : 'across the confirmed jobs'
-          }
-        />
-        <Stat
-          icon="cart"
-          label="To buy"
-          value={String(view.shopping.outstanding)}
-          caption={
-            view.shopping.blocked > 0
-              ? `lines outstanding · ${view.shopping.blocked} could not be worked out`
-              : 'lines outstanding'
-          }
-        />
-        <Stat
-          icon="money"
-          label="Revenue"
-          value={money.revenue.total === null ? null : formatMoney(money.revenue.total as Cents)}
-          caption={
-            money.revenue.unpriced > 0
-              ? `${money.revenue.unpriced} job${money.revenue.unpriced === 1 ? '' : 's'} not priced yet`
-              : 'in these dates'
-          }
-        />
-      </div>
+      <Panel title="Coming up" description="Confirmed jobs in these dates.">
+        {view.nextJobs.length === 0 ? (
+          <PanelBlock>
+            <p>
+              <strong>No confirmed jobs in these dates.</strong>{' '}
+              {notConfirmed > 0
+                ? `${notConfirmed} more ${notConfirmed === 1 ? 'is' : 'are'} in these dates but not confirmed yet. Confirm one and its shopping, prep and packing appear here.`
+                : 'Add a job, or scan a job sheet, and it appears here once confirmed.'}
+            </p>
+            {notConfirmed > 0 && (
+              <p>
+                <Link className="qlink" to="/jobs">
+                  See the {notConfirmed} not confirmed
+                </Link>
+              </p>
+            )}
+          </PanelBlock>
+        ) : (
+          <>
+            <PanelRow
+              label="Confirmed jobs"
+              hint={`${view.window.jobCount} in these dates, enquiries included`}
+            >
+              <p className="panel-figure num">{view.nextJobs.length}</p>
+            </PanelRow>
+            <PanelRow
+              label="Guests booked"
+              hint={
+                covers.missing > 0
+                  ? `${covers.missing} job${covers.missing === 1 ? ' has' : 's have'} no guest count yet`
+                  : 'Across the confirmed jobs'
+              }
+            >
+              {covers.counted === 0 && covers.missing > 0 ? (
+                <p className="unresolved">not known</p>
+              ) : (
+                <p className="panel-figure num">{covers.total}</p>
+              )}
+            </PanelRow>
+            <PanelRow
+              label="Revenue"
+              hint={
+                money.revenue.unpriced > 0
+                  ? `${money.revenue.unpriced} job${money.revenue.unpriced === 1 ? '' : 's'} not priced yet`
+                  : 'In these dates'
+              }
+            >
+              {money.revenue.total === null ? (
+                <p className="unresolved">not known</p>
+              ) : (
+                <p className="panel-figure num">{formatMoney(money.revenue.total as Cents)}</p>
+              )}
+            </PanelRow>
+          </>
+        )}
+        {/* Only on a day with prep to do — an empty bar would be a chart of nothing. */}
+        {prepToday !== null && prepToday.total > 0 && (
+          <PanelBlock>
+            <Link className="tile prep-today" to="/service/prep">
+              <span className="prep-today-text num">
+                Today’s prep · {prepToday.done} of {prepToday.total} done
+              </span>
+              <span
+                className="prep-today-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={prepToday.total}
+                aria-valuenow={prepToday.done}
+                aria-label="Today’s prep"
+              >
+                <i style={{ inlineSize: `${(prepToday.done / prepToday.total) * 100}%` }} />
+              </span>
+              <span className="tile-go">Open prep</span>
+            </Link>
+          </PanelBlock>
+        )}
+      </Panel>
 
       {/* ------------------------------------------------------------------
           NEEDS YOU — what stops a job being ready, worst first, each with ONE
-          place to fix it. Ordered and worded by `needsYou`, which only arranges
-          what the view above already holds. An empty list says what it means:
-          nothing was found, not "everything is fine".
+          place to fix it. Ordered and worded by `needsYou`. An empty list says
+          what it means: nothing was found, not "everything is fine".
           ------------------------------------------------------------------ */}
-      {/* Only on a day with prep to do — an empty bar would be a chart of nothing. */}
-      {prepToday !== null && prepToday.total > 0 && (
-        <Link className="tile prep-today" to="/service/prep">
-          <span className="prep-today-text num">
-            Today’s prep · {prepToday.done} of {prepToday.total} done
-          </span>
-          <span
-            className="prep-today-bar"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={prepToday.total}
-            aria-valuenow={prepToday.done}
-            aria-label="Today’s prep"
-          >
-            <i style={{ inlineSize: `${(prepToday.done / prepToday.total) * 100}%` }} />
-          </span>
-          <span className="tile-go">Open prep</span>
-        </Link>
-      )}
-
-      <SectionHeading icon="chart">Needs you</SectionHeading>
-      {needs.length === 0 ? (
-        <p className="muted">
-          Nothing found to fix in these dates — every confirmed job is priced, costed and
-          shoppable.
-        </p>
-      ) : (
-        <ol className="needs">
-          {(showAllNeeds ? needs : needs.slice(0, NEEDS_FIRST)).map((n, i) => (
-            <li key={n.key} className={`need need-${n.tone}`}>
-              <span className="need-rank num" aria-hidden="true">
-                {i + 1}
-              </span>
-              <span className="need-body">
-                <strong>{n.title}</strong>
-                {n.why !== '' && <span className="need-why">{n.why}</span>}
-              </span>
-              <Link className="need-go" to={n.action.to}>
-                {n.action.label}
-              </Link>
-            </li>
-          ))}
-        </ol>
-      )}
-      {/* The worst five lead; the rest are one tap away, never dropped. */}
-      {!showAllNeeds && needs.length > NEEDS_FIRST && (
-        <button type="button" className="link" onClick={() => setShowAllNeeds(true)}>
-          Show {needs.length - NEEDS_FIRST} more
-        </button>
-      )}
+      <Panel
+        title="Needs you"
+        description="What stops a job being ready, worst first."
+        footer={
+          !showAllNeeds && needs.length > NEEDS_FIRST ? (
+            <button type="button" className="link" onClick={() => setShowAllNeeds(true)}>
+              Show {needs.length - NEEDS_FIRST} more
+            </button>
+          ) : undefined
+        }
+      >
+        <PanelBlock>
+          {needs.length === 0 ? (
+            <p className="muted">
+              Nothing found to fix in these dates — every confirmed job is priced, costed and
+              shoppable.
+            </p>
+          ) : (
+            <ol className="needs">
+              {(showAllNeeds ? needs : needs.slice(0, NEEDS_FIRST)).map((n, i) => (
+                <li key={n.key} className={`need need-${n.tone}`}>
+                  <span className="need-rank num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <span className="need-body">
+                    <strong>{n.title}</strong>
+                    {n.why !== '' && <span className="need-why">{n.why}</span>}
+                  </span>
+                  <Link className="need-go" to={n.action.to}>
+                    {n.action.label}
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          )}
+        </PanelBlock>
+      </Panel>
 
       {/* ------------------------------------------------------------------ */}
-      <SectionHeading icon="jobs">Next jobs</SectionHeading>
-      {view.nextJobs.length === 0 ? (
-        <p className="muted">Nothing confirmed in these dates.</p>
-      ) : (
-        <ul className="records">
-          {view.nextJobs.map((n) => (
-            <li key={n.job.id}>
-              {/* To the Jobs list, where the job can be tapped. No route opens
-                  one job directly — `RecordScreen` holds its editing state
-                  internally — so this is the honest destination. */}
-              <Link className="record" to="/jobs">
-                <span className="record-row">
-                  {/* How ready, as a ring: the engine's own count of checks met
-                      (guests confirmed, time, menu, priced, shopping…). */}
-                  <ReadinessRing met={n.readiness.metCount} total={n.readiness.total} />
-                  <span className="record-body">
-                    <strong>
-                      {n.job.serviceType ?? 'Job'} ·{' '}
-                      {readableDate(n.job.serviceDate) ?? n.job.serviceDate ?? 'no date'}
-                    </strong>
-                    <span className="muted">
-                      {n.job.guests === null ? 'guest count not recorded' : `${n.job.guests} guests`} ·{' '}
-                      {n.readiness.metCount} of {n.readiness.total} ready
-                    </span>
-                    {n.blocked > 0 && (
-                      <span className="unresolved">
-                        {n.blocked} {n.blocked === 1 ? 'quantity' : 'quantities'} could not be worked out
+      <Panel
+        title="Next jobs"
+        description="Confirmed, soonest first, with how ready each one is."
+        actions={
+          <Link className="qlink" to="/jobs">
+            See all jobs
+          </Link>
+        }
+      >
+        {view.nextJobs.length === 0 ? (
+          <PanelBlock>
+            <p className="muted">Nothing confirmed in these dates.</p>
+          </PanelBlock>
+        ) : (
+          <ul className="records">
+            {view.nextJobs.map((n) => (
+              <li key={n.job.id}>
+                {/* To the Jobs list, where the job can be tapped. No route opens
+                    one job directly, so this is the honest destination. */}
+                <Link className="record" to="/jobs">
+                  <span className="record-row">
+                    <ReadinessRing met={n.readiness.metCount} total={n.readiness.total} />
+                    <span className="record-body">
+                      <strong>
+                        {n.job.serviceType ?? 'Job'} ·{' '}
+                        {readableDate(n.job.serviceDate) ?? n.job.serviceDate ?? 'no date'}
+                      </strong>
+                      <span className="muted">
+                        {n.job.guests === null ? 'guest count not recorded' : `${n.job.guests} guests`} ·{' '}
+                        {n.readiness.metCount} of {n.readiness.total} ready
                       </span>
-                    )}
+                      {n.blocked > 0 && (
+                        <span className="unresolved">
+                          {n.blocked} {n.blocked === 1 ? 'quantity' : 'quantities'} could not be worked out
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="hint muted">
-        <Link className="qlink" to="/jobs">
-          See all jobs
-        </Link>
-      </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
 
       {/* ------------------------------------------------------------------
-          AT A GLANCE — two summaries, each a single tile the owner taps.
-          Every null still renders as `.unresolved` "not known", and the blocked
-          count is still carried separately: quieter, never silent.
+          AT A GLANCE — shopping and money for these dates. "To buy" lives here
+          only (it was also a fourth stat card above — said twice). Every null
+          is "not known", and the blocked count is carried separately.
           ------------------------------------------------------------------ */}
-      <SectionHeading icon="chart">At a glance</SectionHeading>
-      <div className="tiles">
-        {/* `/service/shopping`, not `/shopping`: the short one is a bookmark
-            redirect, and arriving through it mounts Service twice. */}
-        <Link className="tile" to="/service/shopping">
-          <h3>To buy</h3>
-          <dl className="money-figures">
-            <Figure label="Lines outstanding" value={String(view.shopping.outstanding)} />
-            {view.shopping.blocked > 0 && (
-              <div>
-                <dt>Could not be worked out</dt>
-                <dd className="unresolved">{view.shopping.blocked}</dd>
-              </div>
-            )}
-          </dl>
-          <p className="tile-go">Shopping list</p>
-        </Link>
-
-        <Link className="tile" to="/money">
-          <h3>Money in these dates</h3>
+      <Panel title="At a glance" description="Shopping and money for these dates.">
+        <PanelRow label="To buy" hint="Lines still to buy, after what you have in stock.">
+          <p className="panel-figure num">{view.shopping.outstanding}</p>
+          {view.shopping.blocked > 0 && (
+            <p className="unresolved">{view.shopping.blocked} could not be worked out</p>
+          )}
+          <p>
+            {/* `/service/shopping`, not `/shopping`: the short one is a bookmark
+                redirect, and arriving through it mounts Service twice. */}
+            <Link className="qlink" to="/service/shopping">
+              Shopping list
+            </Link>
+          </p>
+        </PanelRow>
+        <PanelRow label="Money" hint="What these dates bring in and cost.">
           <dl className="money-figures">
             <Figure
               label="Revenue"
-              value={
-                money.revenue.total === null ? null : formatMoney(money.revenue.total as Cents)
-              }
+              value={money.revenue.total === null ? null : formatMoney(money.revenue.total as Cents)}
             />
             <Figure
               label="Food cost"
-              value={
-                money.foodCost.total === null ? null : formatMoney(money.foodCost.total as Cents)
-              }
+              value={money.foodCost.total === null ? null : formatMoney(money.foodCost.total as Cents)}
             />
             <Figure
               label="Margin"
               value={money.margin.total === null ? null : formatMoney(money.margin.total as Cents)}
             />
           </dl>
-          <p className="tile-go">Open Money</p>
-        </Link>
-      </div>
+          <p>
+            <Link className="qlink" to="/money">
+              Open Money
+            </Link>
+          </p>
+        </PanelRow>
+      </Panel>
 
       {/* Every anomaly and dietary issue in full. "Needs you" leads with the
           serious ones; nothing is dropped for being smaller. */}
       {view.anomalies.length > 0 && (
-        <section className="needs-fixing">
-          <h2>Worth a look</h2>
-          <ul>
-            {view.anomalies.map((a) => (
-              <li key={`${a.jobId}-${a.reason}`}>
-                {view.jobLabels[a.jobId] !== undefined && <strong>{view.jobLabels[a.jobId]} — </strong>}
-                {a.detail}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Panel title="Worth a look" description="Things that look unusual in these jobs.">
+          <PanelBlock>
+            <ul className="panel-bullets">
+              {view.anomalies.map((a) => (
+                <li key={`${a.jobId}-${a.reason}`}>
+                  {view.jobLabels[a.jobId] !== undefined && <strong>{view.jobLabels[a.jobId]} — </strong>}
+                  {a.detail}
+                </li>
+              ))}
+            </ul>
+          </PanelBlock>
+        </Panel>
       )}
 
       {/* Rule 9: possible conflicts for review. Never a verdict, never a count
           summed across guests (Rule 16) — each issue names its own guests. */}
       {view.dietary.length > 0 && (
-        <section className="unresolved-block">
-          <h2>Dietary — review required</h2>
-          <ul>
-            {view.dietary.map((d) => (
-              <li key={d.dietaryId}>{d.detail}</li>
-            ))}
-          </ul>
-        </section>
+        <Panel
+          title="Dietary — review required"
+          tone="danger"
+          description="Possible conflicts between a guest’s needs and a dish. Check each one yourself."
+        >
+          <PanelBlock>
+            <ul className="panel-bullets">
+              {view.dietary.map((d) => (
+                <li key={d.dietaryId}>{d.detail}</li>
+              ))}
+            </ul>
+          </PanelBlock>
+        </Panel>
       )}
 
-      <SectionHeading icon="guests">Covers served</SectionHeading>
-      <section className="money-row">
+      <Panel title="Covers served" description="Jobs already delivered in these dates.">
         {view.history.completed === 0 ? (
-          <p className="muted">Nothing in these dates has been delivered yet.</p>
+          <PanelBlock>
+            <p className="muted">Nothing in these dates has been delivered yet.</p>
+          </PanelBlock>
         ) : (
-          <dl className="money-figures">
-            <Figure
-              label="Covers served"
-              value={
-                view.history.covers.totalCovers === null
-                  ? null
-                  : String(view.history.covers.totalCovers)
-              }
-            />
-            <Figure label="Jobs completed" value={String(view.history.completed)} />
-            {view.history.covers.withoutGuestCount > 0 && (
-              <dd className="note muted">
-                {view.history.covers.withoutGuestCount} left out — no guest count recorded.
-              </dd>
-            )}
-          </dl>
+          <PanelBlock>
+            <dl className="money-figures">
+              <Figure
+                label="Covers served"
+                value={
+                  view.history.covers.totalCovers === null
+                    ? null
+                    : String(view.history.covers.totalCovers)
+                }
+              />
+              <Figure label="Jobs completed" value={String(view.history.completed)} />
+              {view.history.covers.withoutGuestCount > 0 && (
+                <dd className="note muted">
+                  {view.history.covers.withoutGuestCount} left out — no guest count recorded.
+                </dd>
+              )}
+            </dl>
+          </PanelBlock>
         )}
-      </section>
+      </Panel>
 
-      {/* ------------------------------------------------------------------ */}
       {/* Last, because it is housekeeping rather than service. It states when,
-          and never that the backup is current — see `backupReminder`. */}
-      {/* Only once a backup is known: "never" is already item one of Needs
-          you, and saying it twice made the warning look like two problems. */}
+          and never that the backup is current — see `backupReminder`. Only once
+          a backup is known: "never" is already item one of Needs you. */}
       {view.backup.state !== 'never' && (
-        <section className="money-row">
-          <h2>Backup</h2>
-          <p className="muted">
-            {view.backup.message}
-          </p>
-          <p className="hint muted">
-            <Link className="qlink" to="/setup/backup">Open backup</Link>
-          </p>
-        </section>
+        <Panel
+          title="Backup"
+          footer={
+            <Link className="qlink" to="/setup/backup">
+              Open backup
+            </Link>
+          }
+        >
+          <PanelBlock>
+            <p className="muted">{view.backup.message}</p>
+          </PanelBlock>
+        </Panel>
       )}
     </Screen>
   );

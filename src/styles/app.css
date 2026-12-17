@@ -5307,3 +5307,30 @@ button.ghost {
 .panel .panel-block + .records {
   border-top: 1px solid var(--border);
 }
+
+/* A single figure in a panel row: the number, read at arm's length. */
+.panel-figure {
+  margin: 0;
+  font-size: var(--size-h2, 1.375rem);
+  font-weight: var(--weight-semi);
+  line-height: 1.2;
+}
+
+/* A plain bulleted list inside a panel. */
+.panel-bullets {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Lines inside a panel row or block sit close: they are one answer. */
+.panel-row-value > p,
+.panel-block > p {
+  margin: 0;
+}
+
+.panel-row-value > * + *,
+.panel-block > * + * {
+  margin-top: var(--space-2);
+}

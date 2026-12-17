@@ -35,6 +35,7 @@ import {
 } from '../../ui/backup';
 import { Field } from '../../ui/Field';
 import { Screen } from '../../ui/Screen';
+import { Panel, PanelBlock, PanelRow } from '../../ui/Panel';
 import { useAsync } from '../../ui/useAsync';
 import { useKitchen } from '../../auth/kitchenState';
 
@@ -212,10 +213,6 @@ export function BackupScreen(): ReactNode {
   return (
     <Screen title="Backup">
 
-      {status !== null && (
-        <p className={status.state === 'current' ? 'muted' : 'unresolved'}>{status.message}</p>
-      )}
-
       {error !== null && (
         <p className="error" role="alert">
           {error}
@@ -223,98 +220,58 @@ export function BackupScreen(): ReactNode {
       )}
       {outcome !== null && <p className="muted">{outcome}</p>}
 
-      {/* --- export ---------------------------------------------------- */}
-      <section className="units">
-        <h2>Save a backup</h2>
-        <p className="muted">
-          Everything in the kitchen, as one file. Your audit trail is included in the file but
-          is never written back on a restore.
-        </p>
-
+      <Panel
+        title="Save a backup"
+        description="Everything in the kitchen, as one file. Your audit trail is included in the file but is never written back on a restore."
+        footerNote="The reminder is kept on this device only, so a backup saved on your phone will not stop a laptop reminding you."
+        footer={
+          <button type="button" className="primary" onClick={() => void exportNow()} disabled={busy}>
+            Save a backup now
+          </button>
+        }
+      >
+        {status !== null && (
+          <PanelRow label="Last backup" hint="Kept on this device.">
+            <p className={status.state === 'current' ? undefined : 'unresolved'}>{status.message}</p>
+          </PanelRow>
+        )}
         {liveCounts !== null && liveCounts.length > 0 && (
-          <p className="muted num">
-            {liveCounts.map((c) => `${c.count} ${c.table.replace(/_/g, ' ')}`).join(' · ')}
-          </p>
+          <PanelRow label="What goes in it" hint="Everything in the kitchen right now.">
+            <ul className="panel-list num">
+              {liveCounts.map((c) => (
+                <li key={c.table}>
+                  {c.count} {c.table.replace(/_/g, ' ')}
+                </li>
+              ))}
+            </ul>
+          </PanelRow>
         )}
-
-        <button type="button" className="primary" onClick={() => void exportNow()} disabled={busy}>
-          Save a backup now
-        </button>
-
-        {delivery !== null && <p className="muted">{delivery}</p>}
-
-        {/* The guarantee. If the download was blocked and the clipboard refused,
-            this is still here to select and paste. */}
-        {text !== null && (
-          <>
-            <p className="muted">
-              If the download did not appear, select all of this and paste it somewhere safe.
-            </p>
-            <textarea className="backup-text num" readOnly rows={12} value={text} />
-          </>
-        )}
-
-        <p className="hint muted">
-          The reminder above is kept on this device only, so a backup saved on your phone will
-          not stop this page reminding you on a laptop.
-        </p>
-      </section>
-
-      {/* --- import ---------------------------------------------------- */}
-      <section className="units">
-        <h2>Restore from a backup</h2>
-        <p className="unresolved">
-          Restoring REPLACES everything currently in the kitchen. Save a backup first if there
-          is anything here you want to keep.
-        </p>
-
-        <Field
-          label="Paste the backup file"
-          value={pasted}
-          onChange={(v) => {
-            setPasted(v);
-            setConfirmImport(false);
-          }}
-          multiline
-          hint="Open the .json file in any text editor, select all, and paste it here."
-        />
-
-        {parsed !== null && !parsed.ok && (
-          <p className="error" role="alert">
-            {parsed.error}
-          </p>
-        )}
-
-        {parsed !== null && parsed.ok && !confirmImport && (
-          <>
-            {/* Both sides, side by side. "Restore 40 recipes over your 3" and
-                "restore 3 over your 40" must not look the same. */}
-            <p className="muted">
-              This file holds {parsed.counts['recipes'] ?? 0} recipes,{' '}
-              {parsed.counts['ingredients'] ?? 0} ingredients and {parsed.counts['jobs'] ?? 0}{' '}
-              jobs. It would replace {tables?.['recipes']?.length ?? 0} recipes,{' '}
-              {tables?.['ingredients']?.length ?? 0} ingredients and{' '}
-              {tables?.['jobs']?.length ?? 0} jobs that are here now.
-            </p>
-            <button type="button" onClick={() => setConfirmImport(true)}>
-              Restore this backup
-            </button>
-          </>
-        )}
-
-        {confirmImport && parsed !== null && parsed.ok && (
-          <>
-            {status?.state !== 'current' && (
-              <p className="unresolved">
-                What is in the kitchen now has not been backed up. Restoring will destroy it.
-              </p>
+        {delivery !== null && (
+          <PanelBlock>
+            <p className="muted">{delivery}</p>
+            {/* The guarantee. If the download was blocked and the clipboard refused,
+                this is still here to select and paste. */}
+            {text !== null && (
+              <>
+                <p className="muted">
+                  If the download did not appear, select all of this and paste it somewhere safe.
+                </p>
+                <textarea className="backup-text num" readOnly rows={12} value={text} />
+              </>
             )}
-            <Field
-              label={`Type ${kitchenName} to confirm`}
-              value={typedForImport}
-              onChange={setTypedForImport}
-            />
-            <div className="actions">
+          </PanelBlock>
+        )}
+      </Panel>
+
+      <Panel
+        title="Restore from a backup"
+        description="Restoring REPLACES everything currently in the kitchen. Save a backup first if there is anything here you want to keep."
+        footer={
+          confirmImport && parsed !== null && parsed.ok ? (
+            <>
+              <button type="button" onClick={() => setConfirmImport(false)} disabled={busy}>
+                Cancel
+              </button>
               <button
                 type="button"
                 className="danger"
@@ -323,51 +280,80 @@ export function BackupScreen(): ReactNode {
               >
                 {busy ? 'Restoring…' : 'Replace everything with this backup'}
               </button>
-              <button type="button" onClick={() => setConfirmImport(false)} disabled={busy}>
-                Cancel
-              </button>
-            </div>
-          </>
+            </>
+          ) : parsed !== null && parsed.ok ? (
+            <button type="button" onClick={() => setConfirmImport(true)}>
+              Restore this backup
+            </button>
+          ) : undefined
+        }
+      >
+        <PanelBlock>
+          <Field
+            label="Paste the backup file"
+            required
+            value={pasted}
+            onChange={(v) => {
+              setPasted(v);
+              setConfirmImport(false);
+            }}
+            multiline
+            hint="Open the .json file in any text editor, select all, and paste it here."
+          />
+        </PanelBlock>
+
+        {parsed !== null && !parsed.ok && (
+          <PanelBlock>
+            <p className="error" role="alert">
+              {parsed.error}
+            </p>
+          </PanelBlock>
         )}
-      </section>
 
-      {/* --- clear all ------------------------------------------------- */}
-      <section className="units danger-zone">
-        <h2>Clear everything</h2>
-        <p className="muted">
-          Deletes every recipe, ingredient, job, customer and price in this kitchen. Your
-          account and access are not touched. This cannot be undone.
-        </p>
+        {parsed !== null && parsed.ok && (
+          <PanelRow label="This file" hint="Compared with what is here now.">
+            {/* Both sides, side by side. "Restore 40 recipes over your 3" and
+                "restore 3 over your 40" must not look the same. */}
+            <p>
+              Holds {parsed.counts['recipes'] ?? 0} recipes, {parsed.counts['ingredients'] ?? 0}{' '}
+              ingredients and {parsed.counts['jobs'] ?? 0} jobs. It would replace{' '}
+              {tables?.['recipes']?.length ?? 0} recipes, {tables?.['ingredients']?.length ?? 0}{' '}
+              ingredients and {tables?.['jobs']?.length ?? 0} jobs that are here now.
+            </p>
+          </PanelRow>
+        )}
 
-        {!confirmClear ? (
-          <button type="button" onClick={() => setConfirmClear(true)}>
-            Clear everything
-          </button>
-        ) : (
-          <>
-            {liveCounts !== null && (
-              <p className="unresolved num">
-                About to delete:{' '}
-                {liveCounts.map((c) => `${c.count} ${c.table.replace(/_/g, ' ')}`).join(' · ')}
-              </p>
-            )}
-
-            {/* Warns, but does not block. Blocking would trap him if the export
-                itself were failing, and then the only way out is the SQL editor. */}
+        {confirmImport && parsed !== null && parsed.ok && (
+          <PanelBlock>
             {status?.state !== 'current' && (
               <p className="unresolved">
-                This has not been backed up. Once it is gone there is no copy of it anywhere.
+                What is in the kitchen now has not been backed up. Restoring will destroy it.
               </p>
             )}
-
             <Field
               label={`Type ${kitchenName} to confirm`}
-              value={typedForClear}
-              onChange={setTypedForClear}
-              hint="Typed rather than tapped, because this cannot be undone."
+              required
+              value={typedForImport}
+              onChange={setTypedForImport}
             />
+          </PanelBlock>
+        )}
+      </Panel>
 
-            <div className="actions">
+      <Panel
+        title="Clear everything"
+        tone="danger"
+        description="Deletes every recipe, ingredient, job, customer and price in this kitchen. Your account and access are not touched. This cannot be undone."
+        footer={
+          !confirmClear ? (
+            <button type="button" onClick={() => setConfirmClear(true)}>
+              Clear everything
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => setConfirmClear(false)} disabled={busy}>
+                Keep it
+              </button>
               <button
                 type="button"
                 className="danger"
@@ -376,13 +362,42 @@ export function BackupScreen(): ReactNode {
               >
                 {busy ? 'Clearing…' : 'Delete everything permanently'}
               </button>
-              <button type="button" onClick={() => setConfirmClear(false)} disabled={busy}>
-                Keep it
-              </button>
-            </div>
+            </>
+          )
+        }
+      >
+        {confirmClear && (
+          <>
+            {liveCounts !== null && (
+              <PanelRow label="About to delete">
+                <ul className="panel-list num">
+                  {liveCounts.map((c) => (
+                    <li key={c.table}>
+                      {c.count} {c.table.replace(/_/g, ' ')}
+                    </li>
+                  ))}
+                </ul>
+              </PanelRow>
+            )}
+            <PanelBlock>
+              {/* Warns, but does not block. Blocking would trap him if the export
+                  itself were failing, and then the only way out is the SQL editor. */}
+              {status?.state !== 'current' && (
+                <p className="unresolved">
+                  This has not been backed up. Once it is gone there is no copy of it anywhere.
+                </p>
+              )}
+              <Field
+                label={`Type ${kitchenName} to confirm`}
+                required
+                value={typedForClear}
+                onChange={setTypedForClear}
+                hint="Typed rather than tapped, because this cannot be undone."
+              />
+            </PanelBlock>
           </>
         )}
-      </section>
+      </Panel>
     </Screen>
   );
 }
